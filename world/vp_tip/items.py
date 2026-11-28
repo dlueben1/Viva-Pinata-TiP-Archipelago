@@ -54,8 +54,11 @@ seed_items = {
         ItemClassification.progression,
     )
     for index, (name, row) in enumerate(
-        (entry for entry in lottie_catalog_rows
-         if entry[1]["ap_control"] == "1" and entry[1]["shop_section"] == "Seed")
+        (
+            entry
+            for entry in lottie_catalog_rows
+            if entry[1]["ap_control"] == "1" and entry[1]["shop_section"] == "Seed"
+        )
     )
 }
 
@@ -70,8 +73,12 @@ garden_items = {
         ),
     )
     for index, (name, row) in enumerate(
-        (entry for entry in lottie_catalog_rows
-         if entry[1]["ap_control"] == "1" and entry[1]["shop_section"] == "Garden Items")
+        (
+            entry
+            for entry in lottie_catalog_rows
+            if entry[1]["ap_control"] == "1"
+            and entry[1]["shop_section"] == "Garden Items"
+        )
     )
 }
 
@@ -82,15 +89,18 @@ produce_items = {
         ItemClassification.progression,
     )
     for index, (name, row) in enumerate(
-        (entry for entry in lottie_catalog_rows
-         if entry[1]["ap_control"] == "1" and entry[1]["shop_section"] == "Produce")
+        (
+            entry
+            for entry in lottie_catalog_rows
+            if entry[1]["ap_control"] == "1" and entry[1]["shop_section"] == "Produce"
+        )
     )
 }
 
 # Candy
 candy_items = {
-    "Happy Candy": ItemData(CANDY_ITEM_ID_BASE, ItemClassification.useful),
-    "Joy Candy": ItemData(CANDY_ITEM_ID_BASE + 1, ItemClassification.useful),
+    "Happy Candy": ItemData(CANDY_ITEM_ID_BASE, ItemClassification.progression),
+    "Joy Candy": ItemData(CANDY_ITEM_ID_BASE + 1, ItemClassification.progression),
     "Romance Candy": ItemData(CANDY_ITEM_ID_BASE + 2, ItemClassification.useful),
 }
 
@@ -109,4 +119,14 @@ all_items = {
     **produce_items,
     **candy_items,
     **paperpet_items,
+}
+
+# Group items by category for easier access in logic and events
+item_groups = {
+    "Seeds": set(seed_items),
+    "Produce": set(produce_items),
+    "Home Blueprints": set(pinata_home_blueprints),
+    "Garden Items": set(garden_items),
+    "Accessories": set(paperpet_items),
+    "Candy": set(candy_items),
 }

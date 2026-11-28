@@ -34,15 +34,14 @@ for award in data.awards.values():
     if not award["activity"].startswith("animal_"):
         continue
 
-    # TEMP: Ignore all Sour Checks for the moment (later we want Visit checks for them)
-    if "pest" in award["subject"].lower():
-        continue
+    # Handle Sours
+    subject = award["subject"]
+    is_sour = subject.endswith("pest")
+    if is_sour:
+        subject = subject.removesuffix("pest")
 
     # TEMP: Legendary Pinata awards are ignored for now
-    if (
-        data.species_map[award["subject"]]["display_name"]
-        in data.legendary_pinata_names
-    ):
+    if data.species_map[subject]["display_name"] in data.legendary_pinata_names:
         continue
 
     # Determine the Activity we're getting an award for
@@ -59,13 +58,16 @@ for award in data.awards.values():
     # Find the target for the Award
     target = None
     for pinata in data.species_map:
-        if award["subject"] == pinata:
+        if subject == pinata:
             target = data.species_map[pinata]["display_name"]
             break
 
     # TEMP: Ignore subjects we can't find in the species map
     if target is None:
         continue
+
+    if is_sour:
+        target = f"Sour {target}"
 
     # Build the check
     award_locations[f"{target} ({activity_name})"] = id

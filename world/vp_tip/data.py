@@ -31,3 +31,19 @@ catalog_paperpets = load_csv("paperpets_catalog.csv", "display_name")
 
 # All items offered by Lottie's/Costolot's
 catalog_costolot = load_csv("lottie_catalog.csv", "display_name")
+
+# Collection of Sour Pinatas
+sour_species = {
+    "Shellybean",
+    "Sherbat",
+    "Crowla",
+    "Profitamole",
+    "Lemmoning",
+    "S'morepion",
+    "Macaraccoon",
+    "Cocoadile",
+    "Mallowolf",
+    "Smelba",
+    "Bonboon",
+    "Limeoceros",
+}

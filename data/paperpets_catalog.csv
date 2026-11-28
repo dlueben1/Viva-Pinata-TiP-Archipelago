@@ -34,3 +34,5 @@ ap_control,shop_section,display_name,internal_name,native_tag,source_ordinal,ori
 1,Paper Pets,Diamond Choker,Accessory_diamondchoker,1942,524,Gardener Level >= 31,level,31,,2,31,1,1,1,1,4,23,7,4,Accessory,aid_loctext_pinata_text_avatar_accessories_diamondchoker,accessory__name,1400
 1,Paper Pets,Sabreman Helmet,Accessory_sabremanhat,2040,556,Gardener Level >= 39,level,39,,2,39,1,1,1,1,4,23,7,4,Accessory,aid_loctext_pinata_text_avatar_accessories_sabremanspithhelmet,accessory__name,1400
 1,Paper Pets,Bushy Moustache,Accessory_bushy,1957,516,Gardener Level >= 29,level,29,,2,29,1,1,1,1,4,23,7,4,Accessory,aid_loctext_pinata_text_avatar_accessories_bushy,accessory__name,650
+1,Paper Pets,Spiked Collar,Accessory_collar,1935,464,Gardener Level >= 15,level,15,,2,15,1,1,1,1,4,23,7,4,Accessory,aid_loctext_pinata_text_avatar_accessories_collar,accessory__name,260
+1,Paper Pets,Romantic Flower,Accessory_romanticflower,2049,514,Gardener Level >= 28,level,28,,2,28,1,1,1,1,4,23,7,4,Accessory,aid_loctext_pinata_text_avatar_accessories_rose1,accessory__name,650

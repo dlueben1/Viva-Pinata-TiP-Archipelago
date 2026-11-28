@@ -1,5 +1,11 @@
 import json
 from pathlib import Path
+
+from .logic.events.event_master_romancer import create_master_romancer_events
+from .logic.events.event_tools import create_tool_events
+from .logic.events.event_bart import create_bart_events
+from .logic.events.event_residents import create_resident_events
+from .logic.rules import apply_rules
 from .constants import MIN_GARDENER_LEVEL
 from worlds.AutoWorld import World
 from BaseClasses import Region
@@ -12,6 +18,8 @@ from .items import (
     produce_items,
     garden_items,
     paperpet_items,
+    item_groups,
+    seed_items,
 )
 from rule_builder.rules import CanReachLocation
 
@@ -28,6 +36,8 @@ class TIPWorld(World):
 
     options_dataclass = TIPOptions
     options: TIPOptions
+
+    item_name_groups = item_groups
 
     # All Locations and Items (whether used or not)
     location_name_to_id = all_locations
@@ -57,15 +67,16 @@ class TIPWorld(World):
         menu.connect(garden)
         self.multiworld.regions.extend([menu, garden])
 
+        # Build all Event items
+        create_bart_events(self)
+        create_resident_events(self)
+        create_master_romancer_events(self)
+        create_tool_events(self)
+
+    # Note: The rules are complicated, so you'll find them in the `logic` folder
     def set_rules(self) -> None:
-        goal_level = self.options.goals.value["reach_gardener_level"]
-
-        for level in range(MIN_GARDENER_LEVEL + 1, goal_level + 1):
-            current = self.get_location(f"Reach Gardener Level {level}")
-
-            previous = f"Reach Gardener Level {level - 1}"
-
-            self.set_rule(current, CanReachLocation(previous))
+        """Apply the many logic rules to the randomizer"""
+        apply_rules(self, self.options)
 
     # region Items
 
@@ -93,6 +104,7 @@ class TIPWorld(World):
         items.extend([self.create_item(name) for name in garden_items])
         items.extend([self.create_item(name) for name in produce_items])
         items.extend([self.create_item(name) for name in paperpet_items])
+        items.extend([self.create_item(name) for name in seed_items])
 
         # Ensure there are enough locations
         if len(items) > len(locations):
