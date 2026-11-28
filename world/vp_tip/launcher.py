@@ -21,7 +21,7 @@ from kivy.uix.label import Label
 from kivy.uix.textinput import TextInput
 
 
-def read_patch(path):
+def read_patch(path) -> tuple[str, str]:
     data = json.loads(Path(path).read_bytes())
     fields = (
         {key.lower(): value for key, value in data.items()}
@@ -32,13 +32,16 @@ def read_patch(path):
     if type(version) is not int or version != 1:
         raise ValueError("Select a version 1 .aptip patch.")
     seed, slot = fields.get("seed"), fields.get("slot")
-    for key, value in (("seed", seed), ("slot", slot)):
+
+    def validate_field(key, value) -> str:
         if not isinstance(value, str) or not value.strip() or "\0" in value:
             raise ValueError(f"The patch must contain a valid {key}.")
         value.encode(
             "utf-8"
         )  # Reject unpaired surrogates before displaying or launching.
-    return seed, slot
+        return value
+
+    return validate_field("seed", seed), validate_field("slot", slot)
 
 
 def valid_connection(server, port):
@@ -98,7 +101,7 @@ def is_game(path):
 
 class TiPLauncher(ThemedApp):
     title = "TiP Archipelago Launcher"
-    patch = None
+    patch: tuple[str, str] | None = None
 
     def build(self):
         self.data_root = Path(user_path("VivaAP")).resolve()
@@ -238,18 +241,19 @@ class TiPLauncher(ThemedApp):
 
     def start_game(self, *_args):
         self.refresh()
-        if self.start.disabled:
+        patch = self.patch
+        if self.start.disabled or patch is None:
             messagebox(
                 "Unable to start",
                 "Check the connection and select both files again.",
                 error=True,
             )
             return
-        seed, slot = self.patch
+        seed, slot = patch
         exe = Path(self.game_path.text)
         try:
             directory = session_directory(self.data_root, seed, slot)
-            env = dict(
+            env: dict[str, str] = dict(
                 os.environ,
                 AP_LAUNCHED="1",
                 REX_USER_DATA_ROOT=str(directory),
