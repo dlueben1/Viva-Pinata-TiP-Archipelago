@@ -26,6 +26,9 @@ Windows use a folder prefixed with `~` and a short hash.
 
 # FAQ
 
+The APWorld's [XP progression documentation](docs/xp-progression.md) includes the
+native award coverage audit, Gardener Level limits, and integration test command.
+
 **Are other mods supported?**
 
 This mod is in super early development and aims to change progression logic. Compatibility with other mods is not yet established.

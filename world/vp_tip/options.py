@@ -14,6 +14,7 @@ class Goals(OptionDict):
     
     Valid Keys/Options:
     - reach_gardener_level: If non-zero, reaching the specified gardener level is required to clear the session. Valid values are 2 - 196, inclusive.
+      The current XP model excludes legendary awards, so levels 195 and 196 are rejected during generation.
     """
     display_name = "Goals"
 

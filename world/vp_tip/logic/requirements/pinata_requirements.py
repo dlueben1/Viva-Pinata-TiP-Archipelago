@@ -1,3 +1,4 @@
+from ..xp import GardenerLevel
 from rule_builder.rules import Has, And, Or, CanReachLocation, HasGroupUnique, HasGroup
 from ...data import pinata_names, sour_species
 from ..helpers import (
@@ -15,7 +16,7 @@ def get_pinata_requirement_rules(world, options):
 
     arocknid = {
         "Arocknid (Visit)": (Ownable("Taffly") | Ownable("Raisant"))
-        & CanReachLocation("Reach Gardener Level 6"),
+        & GardenerLevel(6),
         "Arocknid (Romance)": Ownable("Buzzlegum"),
         "Arocknid (Variant #1)": Has("Bluebell Seeds"),
         "Arocknid (Variant #2)": Has("Water Lily Seeds"),
@@ -59,7 +60,7 @@ def get_pinata_requirement_rules(world, options):
     }
 
     bonboon = {
-        "Sour Bonboon (Visit)": CanReachLocation("Reach Gardener Level 37"),
+        "Sour Bonboon (Visit)": GardenerLevel(37),
         # I think it's rare that a Syrupent could win this fight, so soft logic makes it Twingersnap and up
         "Bonboon (Resident)": Ownable("Twingersnap") | Ownable("Fourheads"),
         "Bonboon (Visit)": Ownable("Bonboon")
@@ -104,13 +105,13 @@ def get_pinata_requirement_rules(world, options):
     }
 
     camello = {
-        "Camello (Visit)": CanReachLocation("Reach Gardener Level 15"),
+        "Camello (Visit)": GardenerLevel(15),
         "Camello (Resident)": Has("Coffee") & Has("Cactus Seeds") & Has("Sand"),
         "Camello (Romance)": Has("Coconut Macaroons")
         & Has("Cool Shades")
         & Has("Senor Sombrero"),
         "Camello (Variant #1)": Has("Water Lily Seeds"),
-        "Camello (Variant #2)": Has("Jack 'o' Lanterns"),
+        "Camello (Variant #2)": Has("Jack 'o' Lantern"),
         "Camello (Variant #3)": Has("Bluebell Seeds"),
     }
 
@@ -185,7 +186,7 @@ def get_pinata_requirement_rules(world, options):
     }
 
     cocoadile = {
-        "Sour Cocoadile (Visit)": CanReachLocation("Reach Gardener Level 29"),
+        "Sour Cocoadile (Visit)": GardenerLevel(29),
         "Cocoadile (Resident)": CanReachLocation("Sour Cocoadile (Visit)")
         & Has("Ponds")
         & Ownable("Pengum")
@@ -198,7 +199,7 @@ def get_pinata_requirement_rules(world, options):
     }
 
     crowla = {
-        "Sour Crowla (Visit)": CanReachLocation("Reach Gardener Level 19"),
+        "Sour Crowla (Visit)": GardenerLevel(19),
         "Crowla (Resident)": CanReachLocation("Sour Crowla (Visit)")
         & Has("Tombstone")
         & Has("Medicine"),
@@ -231,7 +232,7 @@ def get_pinata_requirement_rules(world, options):
     dragonache = {}
 
     dragumfly = {
-        "Dragumfly (Visit)": CanReachLocation("Reach Gardener Level 26")
+        "Dragumfly (Visit)": GardenerLevel(26)
         & Ownable("Reddhott")
         & Has("Ponds"),
         "Dragumfly (Resident)": Has("Bullrush Seeds"),
@@ -287,7 +288,7 @@ def get_pinata_requirement_rules(world, options):
     }
 
     flapyak = {
-        "Flapyak (Visit)": CanReachLocation("Reach Gardener Level 15"),
+        "Flapyak (Visit)": GardenerLevel(15),
         "Flapyak (Resident)": Has("Snow") & Has("Fir Seeds") & Has("Figgy Pudding"),
         "Flapyak (Romance)": Has("Coffee")
         & Has("Gooseberry Seeds")
@@ -399,7 +400,7 @@ def get_pinata_requirement_rules(world, options):
     }
 
     jeli = {
-        "Jeli (Visit)": CanReachLocation("Reach Gardener Level 31"),
+        "Jeli (Visit)": GardenerLevel(31),
         "Jeli (Resident)": Has("Snow") & Has("Banana Split") & Has("Orchid Seeds"),
         "Jeli (Romance)": Has("Figgy Pudding")
         & Has("Arctic Pinata", 1)
@@ -441,7 +442,7 @@ def get_pinata_requirement_rules(world, options):
     }
 
     lemmoning = {
-        "Sour Lemmoning (Visit)": CanReachLocation("Reach Gardener Level 6"),
+        "Sour Lemmoning (Visit)": GardenerLevel(6),
         "Lemmoning (Resident)": Has("Snow") & Has("Stew") & Has("Horseradish"),
         "Lemmoning (Visit)": Ownable("Lemmoning"),
         "Lemmoning (Romance)": Has("Fir Seeds"),
@@ -460,7 +461,7 @@ def get_pinata_requirement_rules(world, options):
     }
 
     limeoceros = {
-        "Sour Limeoceros (Visit)": CanReachLocation("Reach Gardener Level 38"),
+        "Sour Limeoceros (Visit)": GardenerLevel(38),
         "Limeoceros (Resident)": CanReachLocation("Sour Limeoceros (Visit)")
         & Ownable("Parmadillo"),
         "Limeoceros (Visit)": Ownable("Limeoceros") & Has("Thistle Seeds"),
@@ -474,7 +475,7 @@ def get_pinata_requirement_rules(world, options):
     }
 
     macaraccoon = {
-        "Sour Macaraccoon (Visit)": CanReachLocation("Reach Gardener Level 28"),
+        "Sour Macaraccoon (Visit)": GardenerLevel(28),
         "Macaraccoon (Resident)": Has("Master Romancer Award", 5) & Ownable("Cluckles"),
         "Macaraccoon (Visit)": Ownable("Macaraccoon")
         & (Ownable("Syrupent") | Ownable("Twingersnap") | Ownable("Fourheads")),
@@ -485,7 +486,7 @@ def get_pinata_requirement_rules(world, options):
     }
 
     mallowolf = {
-        "Sour Mallowolf (Visit)": CanReachLocation("Reach Gardener Level 32"),
+        "Sour Mallowolf (Visit)": GardenerLevel(32),
         "Mallowolf (Resident)": CanReachLocation("Sour Mallowolf (Visit)")
         & Ownable("Hoghurt"),
         "Mallowolf (Visit)": Ownable("Mallowolf") & Ownable("Rashberry"),
@@ -579,7 +580,7 @@ def get_pinata_requirement_rules(world, options):
     }
 
     pengum = {
-        "Pengum (Visit)": CanReachLocation("Reach Gardener Level 2"),
+        "Pengum (Visit)": GardenerLevel(2),
         "Pengum (Resident)": Has("Snow") & Has("Ponds") & Ownable("Newtgat"),
         "Pengum (Romance)": Has("Conga's Top Hat")
         & Has("Toff Monocle")
@@ -640,7 +641,7 @@ def get_pinata_requirement_rules(world, options):
     }
 
     profitamole = {
-        "Sour Profitamole (Visit)": CanReachLocation("Reach Gardener Level 16"),
+        "Sour Profitamole (Visit)": GardenerLevel(16),
         "Profitamole (Resident)": Has("Mushroom") & Ownable("Bispotti"),
         "Profitamole (Visit)": Ownable("Profitamole")
         & Ownable("Arocknid")
@@ -673,7 +674,7 @@ def get_pinata_requirement_rules(world, options):
         "Quackberry (Romance)": Ownable("Custacean"),
         "Quackberry (Variant #1)": Has("Bluebell Seeds"),
         "Quackberry (Variant #2)": Has("Water Lily Seeds"),
-        "Quackberry (Variant #3)": Has("Bird of Paradises"),
+        "Quackberry (Variant #3)": Has("Bird of Paradise Seeds"),
     }
 
     raisant = {
@@ -710,7 +711,7 @@ def get_pinata_requirement_rules(world, options):
     }
 
     roario = {
-        "Roario (Visit)": CanReachLocation("Reach Gardener Level 38")
+        "Roario (Visit)": GardenerLevel(38)
         & Ownable("Doenut")
         & Ownable("Zumbug"),
         "Roario (Romance)": Has("Crown"),
@@ -728,7 +729,7 @@ def get_pinata_requirement_rules(world, options):
     }
 
     smorepion = {
-        "Sour S'morepion (Visit)": CanReachLocation("Reach Gardener Level 12"),
+        "Sour S'morepion (Visit)": GardenerLevel(12),
         "S'morepion (Resident)": Has("Snow") & Ownable("Buzzlegum"),
         "S'morepion (Visit)": Ownable("S'morepion"),
         "S'morepion (Romance)": Has("Nightshade Berry Seeds") & Has("Sand"),
@@ -759,7 +760,7 @@ def get_pinata_requirement_rules(world, options):
     }
 
     shellybean = {
-        "Sour Shellybean (Visit)": CanReachLocation("Reach Gardener Level 7"),
+        "Sour Shellybean (Visit)": GardenerLevel(7),
         "Shellybean (Resident)": Has("Blackberry Seeds") & Has("Radish Seeds"),
         "Shellybean (Visit)": Ownable("Shellybean") & Has("Thistle Seeds"),
         "Shellybean (Romance)": Has("Garlic Butter"),
@@ -769,7 +770,7 @@ def get_pinata_requirement_rules(world, options):
     }
 
     sherbat = {
-        "Sour Sherbat (Visit)": CanReachLocation("Reach Gardener Level 11"),
+        "Sour Sherbat (Visit)": GardenerLevel(11),
         "Sherbat (Resident)": Has("Garlic Seeds"),
         "Sherbat (Visit)": Ownable("Sherbat") & Ownable("Mothdrop"),
         "Sherbat (Romance)": Has("Tulip Seeds"),
@@ -779,7 +780,7 @@ def get_pinata_requirement_rules(world, options):
     }
 
     smelba = {
-        "Sour Smelba (Visit)": CanReachLocation("Reach Gardener Level 23"),
+        "Sour Smelba (Visit)": GardenerLevel(23),
         "Smelba (Resident)": Has("Rose Seeds"),
         "Smelba (Visit)": Ownable("Smelba") & Has("Garlic Seeds"),
         "Smelba (Romance)": Has("Romantic Flower") & Has("Air Fresheners"),
@@ -805,7 +806,7 @@ def get_pinata_requirement_rules(world, options):
     }
 
     swanana = {
-        "Swanana (Visit)": CanReachLocation("Reach Gardener Level 27")
+        "Swanana (Visit)": GardenerLevel(27)
         & Has("Weedlings")
         & Has("Swan Fountain"),
         "Swanana (Resident)": Has("Ponds") & Has("Sandwich"),
@@ -876,7 +877,7 @@ def get_pinata_requirement_rules(world, options):
     }
 
     vulchurro = {
-        "Vulchurro (Visit)": CanReachLocation("Reach Gardener Level 12"),
+        "Vulchurro (Visit)": GardenerLevel(12),
         "Vulchurro (Resident)": Has("Sand") & Has("Bone") & Ownable("Crowla"),
         "Vulchurro (Romance)": Has("Jelly") & Has("Cactus Seeds"),
         "Vulchurro (Variant #1)": Has("Bluebell Seeds"),

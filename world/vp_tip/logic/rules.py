@@ -1,9 +1,9 @@
 from typing import TYPE_CHECKING
-from rule_builder.rules import Has, CanReachLocation
 from ..options import TIPOptions
-from .helpers import append_rule, merge_rules
+from .helpers import merge_rules
 from ..constants import MIN_GARDENER_LEVEL
 from .requirements.pinata_requirements import get_pinata_requirement_rules
+from .xp import GardenerLevel
 
 if TYPE_CHECKING:
     from ..world import TIPWorld
@@ -32,13 +32,11 @@ def get_gardener_level_rules(options: TIPOptions):
     # Determine the highest Gardener Level within the goal set by the options
     goal_level = options.goals.value["reach_gardener_level"]
 
-    # Stitch each Gardener Level location to require the previous level
+    # Level checks are observations of XP, never prerequisites for capabilities.
     return {
-        f"Reach Gardener Level {level}": CanReachLocation(
-            f"Reach Gardener Level {level - 1}"
-        )
+        f"Reach Gardener Level {level}": GardenerLevel(level)
         for level in range(
-            MIN_GARDENER_LEVEL + 1,
+            MIN_GARDENER_LEVEL,
             goal_level + 1,
         )
     }

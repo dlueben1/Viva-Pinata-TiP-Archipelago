@@ -1,5 +1,6 @@
 from typing import TYPE_CHECKING
-from rule_builder.rules import Has, CanReachLocation
+from rule_builder.rules import Has
+from ..xp import GardenerLevel
 from ...items import TIPItem
 from ...locations import TIPLocation
 
@@ -13,7 +14,7 @@ def create_bart_events(world: "TIPWorld") -> None:
     garden.add_event(
         location_name="Unlock Bart",
         item_name="Bart the Tinkerer",
-        rule=CanReachLocation("Reach Gardener Level 7"),
+        rule=GardenerLevel(7),
         location_type=TIPLocation,
         item_type=TIPItem,
     )
@@ -126,7 +127,7 @@ def create_bart_events(world: "TIPWorld") -> None:
     garden.add_event(
         location_name="Tinker Oranges into Marmalade",
         item_name="Marmalade",
-        rule=Has("Orange Seeds") & Has("Bart the Tinkerer"),
+        rule=Has("Orange Tree Seeds") & Has("Bart the Tinkerer"),
         location_type=TIPLocation,
         item_type=TIPItem,
     )
@@ -135,7 +136,7 @@ def create_bart_events(world: "TIPWorld") -> None:
     garden.add_event(
         location_name="Tinker Blueberries into Muffins",
         item_name="Muffins",
-        rule=Has("Blueberry Seeds") & Has("Bart the Tinkerer"),
+        rule=Has("Blueberry Bush Seeds") & Has("Bart the Tinkerer"),
         location_type=TIPLocation,
         item_type=TIPItem,
     )
@@ -225,7 +226,7 @@ def create_bart_events(world: "TIPWorld") -> None:
     garden.add_event(
         location_name="Tinker Holly Berries into Figgy Pudding",
         item_name="Figgy Pudding",
-        rule=Has("Holly Berry Seeds") & Has("Bart the Tinkerer"),
+        rule=Has("Holly Bush Seeds") & Has("Bart the Tinkerer"),
         location_type=TIPLocation,
         item_type=TIPItem,
     )

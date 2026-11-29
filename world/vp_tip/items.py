@@ -48,18 +48,19 @@ paperpet_items = {
 }
 
 # Seeds (Progression, Core of the AP)
+seed_catalog_rows = [
+    entry for entry in lottie_catalog_rows
+    if entry[1]["ap_control"] == "1" and entry[1]["shop_section"] == "Seed"
+]
+seed_item_names = {
+    row["internal_name"]: f"{name}s" for name, row in seed_catalog_rows
+}
 seed_items = {
-    f"{name}s": ItemData(
+    seed_item_names[row["internal_name"]]: ItemData(
         SEED_ITEM_ID_BASE + index,
         ItemClassification.progression,
     )
-    for index, (name, row) in enumerate(
-        (
-            entry
-            for entry in lottie_catalog_rows
-            if entry[1]["ap_control"] == "1" and entry[1]["shop_section"] == "Seed"
-        )
-    )
+    for index, (name, row) in enumerate(seed_catalog_rows)
 }
 
 # Garden Items (Useful & Progression)

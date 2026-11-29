@@ -5,8 +5,11 @@ from .logic.events.event_master_romancer import create_master_romancer_events
 from .logic.events.event_tools import create_tool_events
 from .logic.events.event_bart import create_bart_events
 from .logic.events.event_residents import create_resident_events
+from .logic.events.events_arfur import create_arfur_events
+from .logic.events.event_fertilizer import create_fertilizer_events
+from .logic.events.event_xp import create_xp_events, MODELED_XP_TOTAL
+from .logic.xp import GardenerLevel, xp_for_level
 from .logic.rules import apply_rules
-from .constants import MIN_GARDENER_LEVEL
 from worlds.AutoWorld import World
 from BaseClasses import Region
 from .options import TIPOptions
@@ -21,7 +24,6 @@ from .items import (
     item_groups,
     seed_items,
 )
-from rule_builder.rules import CanReachLocation
 
 from .locations import (
     TIPLocation,
@@ -44,6 +46,15 @@ class TIPWorld(World):
     item_name_to_id: dict[str, int] = {
         name: data.code for name, data in all_items.items() if data.code is not None
     }
+
+    def generate_early(self) -> None:
+        goal = self.options.goals.value.get("reach_gardener_level", 0)
+        if goal and xp_for_level(goal) > MODELED_XP_TOTAL:
+            raise ValueError(
+                f"Gardener Level {goal} requires {xp_for_level(goal):,} XP, but the "
+                f"modeled award catalog contains only {MODELED_XP_TOTAL:,} XP "
+                "(legendary and trick XP excluded). Choose a reachable goal."
+            )
 
     def create_regions(self) -> None:
         menu = Region("Menu", self.player, self.multiworld)
@@ -72,11 +83,16 @@ class TIPWorld(World):
         create_resident_events(self)
         create_master_romancer_events(self)
         create_tool_events(self)
+        create_arfur_events(self)
+        create_fertilizer_events(self)
+        create_xp_events(self)
 
     # Note: The rules are complicated, so you'll find them in the `logic` folder
     def set_rules(self) -> None:
         """Apply the many logic rules to the randomizer"""
         apply_rules(self, self.options)
+        goal = self.options.goals.value.get("reach_gardener_level", 0)
+        self.multiworld.completion_condition[self.player] = GardenerLevel(goal or 1).resolve(self)
 
     # region Items
 

@@ -43,7 +43,7 @@ def HaveFruit():
         "Banana Seeds",
         "Blackberry Seeds",
         "Gem Seeds",
-        "Blueberry Seeds",
+        "Blueberry Bush Seeds",
         "Palm Seeds",
         "Fir Seeds",
         "Gooseberry Seeds",
@@ -51,7 +51,7 @@ def HaveFruit():
         "Holly Bush Seeds",
         "Monkeynut Seeds",
         "Nightshade Berry Seeds",
-        "Orange Seeds",
+        "Orange Tree Seeds",
     ]
 
     return HasAny(*fruits)

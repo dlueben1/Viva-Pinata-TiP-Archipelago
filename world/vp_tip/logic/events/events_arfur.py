@@ -1,5 +1,5 @@
 from typing import TYPE_CHECKING
-from rule_builder.rules import Has, CanReachLocation
+from ..xp import GardenerLevel
 from ...items import TIPItem
 from ...locations import TIPLocation
 
@@ -13,7 +13,7 @@ def create_arfur_events(world: "TIPWorld") -> None:
     garden.add_event(
         location_name="Unlock Weedlings",
         item_name="Weedlings",
-        rule=CanReachLocation("Reach Gardener Level 10"),
+        rule=GardenerLevel(10),
         location_type=TIPLocation,
         item_type=TIPItem,
     )
@@ -21,7 +21,7 @@ def create_arfur_events(world: "TIPWorld") -> None:
     garden.add_event(
         location_name="Unlock Watchlings",
         item_name="Watchlings",
-        rule=CanReachLocation("Reach Gardener Level 16"),
+        rule=GardenerLevel(16),
         location_type=TIPLocation,
         item_type=TIPItem,
     )

@@ -1,6 +1,7 @@
 from BaseClasses import Location, LocationProgressType
 from .constants import MIN_GARDENER_LEVEL, MAX_GARDENER_LEVEL, AWARD_CHECK_BASE_OFFSET
 from . import data
+from .items import seed_item_names
 
 
 # Instance Data for TiP Locations
@@ -18,6 +19,8 @@ rank_locations = {
 
 # Load all the Award Locations
 award_locations = {}
+# Authoritative native identity -> logical location, shared with XP generation.
+award_location_names = {}
 id = AWARD_CHECK_BASE_OFFSET - 1
 for award in data.awards.values():
     # Enumerate the ID every check, and leave skipped checks "blank" for easy consistency with the client during development
@@ -70,7 +73,38 @@ for award in data.awards.values():
         target = f"Sour {target}"
 
     # Build the check
-    award_locations[f"{target} ({activity_name})"] = id
+    location_name = f"{target} ({activity_name})"
+    if location_name in award_locations:
+        raise ValueError(f"Duplicate native award location: {location_name}")
+    award_locations[location_name] = id
+    award_location_names[award["native_event_award_id"]] = location_name
+
+# Plant awards are logical events today. Keeping their names in the same registry
+# lets a future network location replace the event without another XP source.
+plant_seed_names = {}
+for display_name, seed in data.catalog_costolot.items():
+    if seed["ap_control"] == "1" and seed["shop_section"] == "Seed":
+        subject = seed["internal_name"].removeprefix("Seed_")
+        if subject == "birdofparadiseplant":
+            subject = "birdofparadise"
+        plant_seed_names[subject] = seed_item_names[seed["internal_name"]]
+
+plant_award_locations = {}
+for award_id, award in data.awards.items():
+    if not award["activity"].startswith(("plant_", "biftree_")):
+        continue
+    activity_name = next(
+        (row["display_name"] for activity, row in data.activity_map.items()
+         if award["activity"].startswith(f"{activity}_")), None,
+    )
+    if activity_name is None:
+        continue
+    plant_name = plant_seed_names[award["subject"]].removesuffix(" Seeds")
+    location_name = f"{plant_name} ({activity_name})"
+    if location_name in plant_award_locations:
+        raise ValueError(f"Duplicate plant award location: {location_name}")
+    plant_award_locations[location_name] = award_id
+    award_location_names[award_id] = location_name
 
 # Collection of all Locations
 all_locations = {**rank_locations, **award_locations}

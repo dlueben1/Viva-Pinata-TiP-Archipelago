@@ -39,7 +39,7 @@ def create_resident_events(world: "TIPWorld") -> None:
         if "Flutterscotch" in location:
             color = location.replace(" Flutterscotch (Resident)", "")
             garden.add_event(
-                location_name=f"Earn {location}",
+                location_name=f"Earn Unique {location}",
                 item_name="Unique Flutterscotch",
                 rule=Ownable(f"{color} Flutterscotch"),
                 location_type=TIPLocation,
@@ -48,7 +48,7 @@ def create_resident_events(world: "TIPWorld") -> None:
 
         if any(pinata in location for pinata in arctic_pinatas):
             garden.add_event(
-                location_name=f"Earn {location}",
+                location_name=f"Earn Arctic {location}",
                 item_name="Arctic Pinata",
                 rule=Ownable(location.removesuffix(" (Resident)")),
                 location_type=TIPLocation,

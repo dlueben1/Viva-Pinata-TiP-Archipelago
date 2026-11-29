@@ -1,5 +1,5 @@
 from typing import TYPE_CHECKING
-from rule_builder.rules import Has, CanReachLocation
+from ..xp import GardenerLevel
 from ...items import TIPItem
 from ...locations import TIPLocation
 
@@ -13,7 +13,7 @@ def create_tool_events(world: "TIPWorld") -> None:
     garden.add_event(
         location_name="Able to Dig Water",
         item_name="Ponds",
-        rule=CanReachLocation("Reach Gardener Level 7"),
+        rule=GardenerLevel(7),
         location_type=TIPLocation,
         item_type=TIPItem,
     )
@@ -34,7 +34,7 @@ def create_tool_events(world: "TIPWorld") -> None:
     garden.add_event(
         location_name="Buy Long Grass Packet",
         item_name="Long Grass",
-        rule=CanReachLocation("Reach Gardener Level 13"),
+        rule=GardenerLevel(13),
         location_type=TIPLocation,
         item_type=TIPItem,
     )
