@@ -9,6 +9,9 @@ namespace VivaAP.Client
     public static class ArchipelagoClient
     {
         private static bool nativeItemsStarted;
+        private static readonly object goalLock = new();
+        private static bool goalReported;
+        public static int GardenerLevelGoal { get; private set; }
 
         public static string? Host { get; set; }
         public static int? Port { get; set; }
@@ -60,6 +63,11 @@ namespace VivaAP.Client
         {
             try
             {
+                lock (goalLock)
+                {
+                    GardenerLevelGoal = 0;
+                    goalReported = false;
+                }
                 CoinRewards.Disconnect();
                 // A re-login to the launched room keeps the library's receipt handler attached.
                 session ??= ArchipelagoSessionFactory.CreateSession(host, port);
@@ -77,7 +85,8 @@ namespace VivaAP.Client
                     "Viva Pinata: Trouble in Paradise",
                     slot,
                     ItemsHandlingFlags.AllItems,
-                    password: password
+                    password: password,
+                    requestSlotData: true
                 );
 
                 if (!result.Successful)
@@ -86,6 +95,14 @@ namespace VivaAP.Client
                     return false;
                 }
 
+                var slotData = ((LoginSuccessful)result).SlotData;
+                lock (goalLock)
+                {
+                    GardenerLevelGoal = slotData != null
+                        && slotData.TryGetValue("reach_gardener_level", out var value)
+                        && int.TryParse(value?.ToString(), out var goal) && goal > 0
+                        ? goal : 0;
+                }
                 CoinRewards.Start(session);
                 LogUtility.Info($"Connected to Archipelago as {slot}");
                 return true;
@@ -94,6 +111,28 @@ namespace VivaAP.Client
             {
                 LogUtility.Error($"Archipelago connection failed: {ex.Message}");
                 return false;
+            }
+        }
+
+        internal static void ReportGardenerLevel(uint level)
+        {
+            lock (goalLock)
+            {
+                if (GardenerLevelGoal <= 0 || level < GardenerLevelGoal || goalReported
+                    || session?.Socket.Connected != true)
+                    return;
+
+                try
+                {
+                    session.SetGoalAchieved();
+                    goalReported = true;
+                    LogUtility.Info($"Archipelago goal achieved at Gardener Level {level}.");
+                }
+                catch (Exception ex)
+                {
+                    // Leave the latch open for the next observation and preserve location checks.
+                    LogUtility.Warn($"Could not report Gardener Level victory: {ex.Message}");
+                }
             }
         }
     }

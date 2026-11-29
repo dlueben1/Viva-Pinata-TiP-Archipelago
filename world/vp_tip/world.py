@@ -138,6 +138,9 @@ class TIPWorld(World):
 
     # endregion
 
+    def fill_slot_data(self) -> dict:
+        return {"reach_gardener_level": self.options.goals.value.get("reach_gardener_level", 0)}
+
     def generate_output(self, output_directory: str) -> None:
         """Generate the player-specific VivaAP launcher patch (.aptip) file."""
         patch = {

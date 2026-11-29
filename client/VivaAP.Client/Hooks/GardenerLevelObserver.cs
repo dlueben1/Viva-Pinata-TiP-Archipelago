@@ -16,6 +16,9 @@ internal sealed class GardenerLevelObserver : MemoryObserver
     /// </summary>
     protected override void Observe(HookEvent item)
     {
+        if ((item.Flags & HookEventFlags.Field) != 0)
+            ArchipelagoClient.ReportGardenerLevel(item.After);
+
         // Only fire if the level has increased
         if ((item.Flags & 1) != 0 && item.After > item.Before)
         {
