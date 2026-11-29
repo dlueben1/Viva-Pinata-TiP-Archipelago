@@ -1,8 +1,10 @@
 ﻿using Archipelago.MultiClient.Net;
 using Archipelago.MultiClient.Net.Enums;
+using Archipelago.MultiClient.Net.MessageLog.Messages;
 using Archipelago.MultiClient.Net.Models;
 using VivaAP.Client.Interop;
 using VivaAP.Client.Utils;
+using static System.Collections.Specialized.BitVector32;
 
 namespace VivaAP.Client
 {
@@ -95,13 +97,19 @@ namespace VivaAP.Client
                     return false;
                 }
 
+                // Listen for messages
+                session.MessageLog.OnMessageReceived += OnMessageReceived;
+
                 var slotData = ((LoginSuccessful)result).SlotData;
                 lock (goalLock)
                 {
-                    GardenerLevelGoal = slotData != null
+                    GardenerLevelGoal =
+                        slotData != null
                         && slotData.TryGetValue("reach_gardener_level", out var value)
-                        && int.TryParse(value?.ToString(), out var goal) && goal > 0
-                        ? goal : 0;
+                        && int.TryParse(value?.ToString(), out var goal)
+                        && goal > 0
+                            ? goal
+                            : 0;
                 }
                 CoinRewards.Start(session);
                 LogUtility.Info($"Connected to Archipelago as {slot}");
@@ -114,12 +122,21 @@ namespace VivaAP.Client
             }
         }
 
+        private static void OnMessageReceived(LogMessage message)
+        {
+            LogUtility.Info(message.ToString());
+        }
+
         internal static void ReportGardenerLevel(uint level)
         {
             lock (goalLock)
             {
-                if (GardenerLevelGoal <= 0 || level < GardenerLevelGoal || goalReported
-                    || session?.Socket.Connected != true)
+                if (
+                    GardenerLevelGoal <= 0
+                    || level < GardenerLevelGoal
+                    || goalReported
+                    || session?.Socket.Connected != true
+                )
                     return;
 
                 try
