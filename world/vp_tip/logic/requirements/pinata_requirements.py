@@ -15,8 +15,7 @@ def get_pinata_requirement_rules(world, options):
     """Update the logic ruleset with what it takes to reach different milestones with each Pinata"""
 
     arocknid = {
-        "Arocknid (Visit)": (Ownable("Taffly") | Ownable("Raisant"))
-        & GardenerLevel(6),
+        "Arocknid (Visit)": (Ownable("Taffly") | Ownable("Raisant")) & GardenerLevel(6),
         "Arocknid (Romance)": Ownable("Buzzlegum"),
         "Arocknid (Variant #1)": Has("Bluebell Seeds"),
         "Arocknid (Variant #2)": Has("Water Lily Seeds"),
@@ -161,6 +160,7 @@ def get_pinata_requirement_rules(world, options):
         "Chocstrich (Resident)": Has("Sand")
         & Ownable("Cluckles")
         & Has("Cactus Seeds"),
+        "Chocstrich (Visit)": CanReachLocation("Chocstrich (Resident)"),
         "Chocstrich (Romance)": Ownable("Raisant") & Ownable("S'morepion"),
         "Chocstrich (Variant #1)": Has("Tiger Lily Seeds"),
         "Chocstrich (Variant #2)": Has("Medicine"),
@@ -232,9 +232,7 @@ def get_pinata_requirement_rules(world, options):
     dragonache = {}
 
     dragumfly = {
-        "Dragumfly (Visit)": GardenerLevel(26)
-        & Ownable("Reddhott")
-        & Has("Ponds"),
+        "Dragumfly (Visit)": GardenerLevel(26) & Ownable("Reddhott") & Has("Ponds"),
         "Dragumfly (Resident)": Has("Bullrush Seeds"),
         "Dragumfly (Romance)": Ownable("Raisant")
         & Ownable("Buzzlegum")
@@ -414,6 +412,7 @@ def get_pinata_requirement_rules(world, options):
         "Juicygoose (Resident)": Ownable("Quackberry")
         & Has("Gooseberry Seeds")
         & Has("Snow"),
+        "Juicygoose (Visit)": CanReachLocation("Juicygoose (Resident)"),
         "Juicygoose (Romance)": Has("Ponds")
         & Ownable("Newtgat")
         & Has("Fish Fountain"),
@@ -498,6 +497,7 @@ def get_pinata_requirement_rules(world, options):
 
     moojoo = {
         "Moojoo (Resident)": Has("Fir Seeds") & Ownable("Doenut") & Has("Snow"),
+        "Moojoo (Visit)": CanReachLocation("Moojoo (Resident)"),
         "Moojoo (Romance)": Has("Blackberry Jam")
         & Has("Doenut Stalker")
         & Has("Caterpillars"),
@@ -592,6 +592,7 @@ def get_pinata_requirement_rules(world, options):
 
     pieena = {
         "Pieena (Resident)": Ownable("Pretztail") & Has("Bone"),
+        "Pieena (Visit)": CanReachLocation("Pieena (Resident)"),
         "Pieena (Romance)": Ownable("Chocstrich") & Has("Sand"),
         "Pieena (Variant #1)": Has("Blueberry Bush Seeds"),
         "Pieena (Variant #2)": Has("Blackberry Seeds"),
@@ -616,6 +617,7 @@ def get_pinata_requirement_rules(world, options):
         "Polollybear (Resident)": Ownable("Fizzlybear")
         & Has("Gem Seeds")
         & Has("Snow"),
+        "Polollybear (Visit)": CanReachLocation("Polollybear (Resident)"),
         "Polollybear (Romance)": Ownable("Pengum") & Has("Honey"),
         "Polollybear (Variant #1)": Has("Dandelion Seeds"),
         "Polollybear (Variant #2)": Has("Water Lily Seeds"),
@@ -711,9 +713,7 @@ def get_pinata_requirement_rules(world, options):
     }
 
     roario = {
-        "Roario (Visit)": GardenerLevel(38)
-        & Ownable("Doenut")
-        & Ownable("Zumbug"),
+        "Roario (Visit)": GardenerLevel(38) & Ownable("Doenut") & Ownable("Zumbug"),
         "Roario (Romance)": Has("Crown"),
         "Roario (Variant #1)": Has("Medicine"),
         "Roario (Variant #2)": Has("Bluebell Seeds"),
@@ -806,9 +806,7 @@ def get_pinata_requirement_rules(world, options):
     }
 
     swanana = {
-        "Swanana (Visit)": GardenerLevel(27)
-        & Has("Weedlings")
-        & Has("Swan Fountain"),
+        "Swanana (Visit)": GardenerLevel(27) & Has("Weedlings") & Has("Swan Fountain"),
         "Swanana (Resident)": Has("Ponds") & Has("Sandwich"),
         "Swanana (Romance)": Has("Diamond Choker") & Has("Water Lily Seeds"),
         "Swanana (Variant #1)": Has("Medicine"),
@@ -1045,6 +1043,14 @@ def get_universal_pinata_rules(world):
 
     locations = {location.name for location in world.get_locations()}
 
+    evolved_species_with_trap_visit_awards = {
+        "Chocstrich",
+        "Moojoo",
+        "Pieena",
+        "Juicygoose",
+        "Polollybear",
+    }
+
     for pinata in sorted(pinata_names):
 
         visit = f"{pinata} (Visit)"
@@ -1057,8 +1063,13 @@ def get_universal_pinata_rules(world):
         if master in locations and romance in locations:
             rules[master] = CanReachLocation(romance)
 
-        # Residency requires a Visit
-        if resident in locations and visit in locations and pinata not in sour_species:
+        # Residency requires a Visit (except for evolved species you can catch in subgardens and sours)
+        if (
+            resident in locations
+            and visit in locations
+            and pinata not in sour_species
+            and pinata not in evolved_species_with_trap_visit_awards
+        ):
             rules[resident] = CanReachLocation(visit)
 
         # Romance requires Residency and Home Blueprints
