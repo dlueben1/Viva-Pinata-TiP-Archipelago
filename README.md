@@ -51,6 +51,9 @@
 5. **Launch and Connect to your Archipelago Session**: In the Archipelago Launcher, search for "Launch TiP" and click "Open". Then, follow the instructions on the Launcher that shows up. You will need a patch file from your host/session!
 
 > [!IMPORTANT]
+> To validate that your mod is working properly, press "F5" in game and make sure the mod is enabled and shows up there!
+
+> [!WARNING]
 > The game will still run normally if you launch it directly, but the Archipelago Mod activates **only** if you launch the game through your Archipelago Launcher!
 
 ## Gameplay
