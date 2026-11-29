@@ -53,6 +53,11 @@
 > [!IMPORTANT]
 > The game will still run normally if you launch it directly, but the Archipelago Mod activates **only** if you launch the game through your Archipelago Launcher!
 
+## Gameplay
+
+- There are in-game notifications when receiving/sending AP Items
+- If you press `~` you will see the complete Archipelago log, mixed in with the TiP log
+
 ## What's Included
 
 ### Randomized Items
