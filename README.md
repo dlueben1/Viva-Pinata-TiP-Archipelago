@@ -1,10 +1,8 @@
 <div align="center">
   <img src="world/vp_tip/VPTIP_AP_Logo_Squared.png" alt="Viva Piñata: Trouble in Paradise Archipelago logo" width="240">
   <h1>Viva Piñata: Trouble in Paradise — Archipelago</h1>
-  <p>Bring Archipelago multiworld randomizer support to Viva Piñata: Trouble in Paradise through ReTiP.</p>
+  <p>Brings Archipelago Randomizer support to Viva Piñata: Trouble in Paradise through ReTiP.</p>
 </div>
-
----
 
 ## Setup Instructions
 
@@ -53,8 +51,6 @@
 > [!IMPORTANT]
 > The game will still run normally if you launch it directly, but the Archipelago Mod activates **only** if you launch the game through your Archipelago Launcher!
 
----
-
 ## What's Included
 
 ### Randomized Items
@@ -102,8 +98,6 @@ This is an alpha, so it's not going to be perfect yet, but I appreciate your pat
 
 - In-game Multiplayer/System-Link for Archipelago
 
----
-
 ## Credits
 
 - [Archipelago](https://archipelago.gg/) and its contributors for the multiworld randomizer.
@@ -111,8 +105,6 @@ This is an alpha, so it's not going to be perfect yet, but I appreciate your pat
 - ReXFabric for the modding interface used by the client, as provided by ReTiP.
 - [Archipelago.MultiClient.Net](https://github.com/ArchipelagoMW/Archipelago.MultiClient.Net) and its contributors for the .NET Archipelago client library.
 - StarlightNebula for the amazing logo artwork!
-
----
 
 ## AI Disclosure
 
