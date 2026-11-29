@@ -1,39 +1,120 @@
-This is a mod for TiP to add Archipelago Support! It's very early in development so the README is stil WIP.
+<div align="center">
+  <img src="world/vp_tip/VPTIP_AP_Logo_Squared.png" alt="Viva Piñata: Trouble in Paradise Archipelago logo" width="240">
+  <h1>Viva Piñata: Trouble in Paradise — Archipelago</h1>
+  <p>Bring Archipelago multiworld randomizer support to Viva Piñata: Trouble in Paradise through ReTiP.</p>
+</div>
 
-It's been a journey - started as a Reloaded-II framework mod, then Lua, then back to C# and C++!
+---
 
-# Installation
+## Setup Instructions
 
-(todo)
+> [!CAUTION]
+> This mod will **not work** with Archipelago Launcher v0.6.6 and below, or with ReTiP v1.14.0 and below!
 
-# Launching TiP on Windows
+1. **Prerequisites**: Archipelago Launcher **v0.6.7**+, ReTiP **v1.15.0**+
+2. **Installing ReTiP**: Follow the instructions on the [ReTiP repo](https://github.com/SolarCookies/TiP-Recomp#how-to-install) to set up your game.
+3. **Install the Client Mod**
+   - On the latest release page, download `viva-client-mod-X.Y.Z.zip` file found at the bottom, where `X.Y.Z` is the version number of the mod.
+   - In the same folder you installed `ReTiP` at, go into the `mods` folder and **extract the contents of the zip file**
+   - Create the `mods` folder if you don't have one already
+   - If you don't already have a `mods.json` file in the `mods` folder, create one with this as the contents:
 
-With Archipelago 0.6.7 and a modded ReTiP installation, open the Archipelago
-Launcher, choose **Install APWorld**, and select `vp_tip.apworld`. Restart
-the Archipelago Launcher after installing or updating the world.
+   ```
+   {
+   "disabled": [],
+   "load_order": [
+      "VivaAP"
+   ]
+   }
+   ```
 
-1. Search for **Launch TiP** in the Archipelago Launcher and open it.
-2. Enter the server hostname or URL, port (default `38281`), and optional password.
-3. Browse to the player's `.aptip` patch from the host. Check the displayed seed
-   and slot, then select `retip.exe` from the modded game installation.
-4. Choose **Start**. The TiP window closes when ReTiP starts. Next time, the
-   launcher remembers the executable. Use the same patch to resume that session.
+   - Otherwise, if you do have one, make sure it includes `"VivaAP"` in the `load_order` array, or enable it from in-game
+   - If done correctly, the mods folder should look like this:
 
-**Save location.** Choose **Browse Files** in the Archipelago Launcher to open
-its writable data directory. The `VivaAP` folder there contains `launcher.ini`
-(game path only) and `sessions\<seed>_<slot>\`. Names that would conflict on
-Windows use a folder prefixed with `~` and a short hash.
+   ```
+   - `mods`
+   --- `VivaAP`
+   ------ `audio`
+   ------ `managed`
+   ------ `plugins`
+   ------ `textures`
+   ------ `mod.toml`
+   ```
 
-# FAQ
+4. **Install the APWorld**
+   - On the same latest release page, download the `.apworld` file found at the bottom.
+   - Once downloaded, open your Archipelago Launcher
+   - In the launcher, search for "Install APWorld" and click "Open"
+   - Select the `.apworld` file
+   - **Regardless of what it says, restart your launcher before continuing**
 
-The APWorld's [XP progression documentation](docs/xp-progression.md) includes the
-native award coverage audit, Gardener Level limits, and integration test command.
+5. **Launch and Connect to your Archipelago Session**: In the Archipelago Launcher, search for "Launch TiP" and click "Open". Then, follow the instructions on the Launcher that shows up. You will need a patch file from your host/session!
 
-**Are other mods supported?**
+> [!IMPORTANT]
+> The game will still run normally if you launch it directly, but the Archipelago Mod activates **only** if you launch the game through your Archipelago Launcher!
 
-This mod is in super early development and aims to change progression logic. Compatibility with other mods is not yet established.
+---
 
-# AI Disclosure
+## What's Included
+
+### Randomized Items
+
+- Seeds, produce, garden items, candy, and Paper Pets accessories needed for Pinatas to visit/reside/romance
+- Piñata home blueprints
+- Chocolate Coins (filler)
+
+### Location Checks
+
+- Earn checks from non-legendary piñata awards, including Sour piñata awards.
+- Reach Gardener Levels to earn checks up to your selected goal level.
+
+### Goals
+
+- Reach a configurable Gardener Level.
+  - The default goal is level 30; levels 195 and 196 are currently unavailable because legendary award XP is excluded from the progression model.
+
+### Quality-of-Life Improvements
+
+- Native in-game Archipelago notifications featuring Jeffe show received items and sent checks.
+- Universal bait compatibility lets any valid bait satisfy bait requirements when trapping piñatas (will eventually be togglable, but forced on for now).
+- Launch a session through the Archipelago Launcher using its player-specific patch; the launcher remembers your ReTiP executable for next time.
+
+### Current Limitations
+
+**This project is still in early development**. Plant and tree awards contribute to progression logic but are not randomized checks. Legendary piñata awards and trapping awards are not currently included as checks. Progression logic uses some gameplay assumptions and has not been fully validated in-game; compatibility with other mods is not yet established.
+
+Thus, I haven't yet implemented:
+
+- Plant/Fertilizer Checks
+- Shopkeeper shuffling
+- Tool shuffling
+- Packet shuffling
+- Requirement randomization
+- Anything related to Langston/Baits
+- Lots of Quality-of-Life features
+- Polish
+
+And the tutorials are still enabled and the starter garden / tutorial rewards do not account for logic.
+
+This is an alpha, so it's not going to be perfect yet, but I appreciate your patience as I work to implement all of these things. This has been a big undertaking just to get what you see so far!
+
+### What is NOT planned
+
+- In-game Multiplayer/System-Link for Archipelago
+
+---
+
+## Credits
+
+- [Archipelago](https://archipelago.gg/) and its contributors for the multiworld randomizer.
+- [SolarCookies](https://github.com/SolarCookies) for [ReTiP](https://github.com/SolarCookies/TiP-Recomp) and for the generous help throughout the modding process.
+- ReXFabric for the modding interface used by the client, as provided by ReTiP.
+- [Archipelago.MultiClient.Net](https://github.com/ArchipelagoMW/Archipelago.MultiClient.Net) and its contributors for the .NET Archipelago client library.
+- StarlightNebula for the amazing logo artwork!
+
+---
+
+## AI Disclosure
 
 This project is AI-assisted, such that my Local LLM (Qwen) and occasionally Codex were used to help with the disassembly of VP TiP. It also has been used for boilerplate that would be annoying to scaffold out.
 
@@ -42,9 +123,3 @@ The architecture, features, and final code are all written and maintained by me.
 With respect to @SolarCookies wishes, I have not used AI to run against any of their code specific to the recomp - I've only used it against the original Xbox 360 disassembly.
 
 I'm also a human who makes mistakes, so if anything seems wrong with the repo, please reach out and I'd be happy to resolve any issues!
-
-# Credits
-
-Huge shoutout to SolarCookies, who not only created ReTiP, but has been kind enough to help me out through the modding process!
-
-Credit to StarlightNebula for the amazing logo!
