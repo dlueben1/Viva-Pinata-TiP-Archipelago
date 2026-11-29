@@ -4,6 +4,8 @@
   <p>Brings Archipelago Randomizer support to Viva Piñata: Trouble in Paradise through ReTiP.</p>
 </div>
 
+## [Download Here!](https://github.com/dlueben1/Viva-Pinata-TiP-Archipelago/releases/latest)
+
 ## Setup Instructions
 
 > [!CAUTION]
@@ -12,7 +14,7 @@
 1. **Prerequisites**: Archipelago Launcher **v0.6.7**+, ReTiP **v1.15.0**+
 2. **Installing ReTiP**: Follow the instructions on the [ReTiP repo](https://github.com/SolarCookies/TiP-Recomp#how-to-install) to set up your game.
 3. **Install the Client Mod**
-   - On the latest release page, download `viva-client-mod-X.Y.Z.zip` file found at the bottom, where `X.Y.Z` is the version number of the mod.
+   - On the [latest release](https://github.com/dlueben1/Viva-Pinata-TiP-Archipelago/releases/latest) page, download `viva-client-mod-X.Y.Z.zip` file found at the bottom, where `X.Y.Z` is the version number of the mod.
    - In the same folder you installed `ReTiP` at, go into the `mods` folder and **extract the contents of the zip file**
    - Create the `mods` folder if you don't have one already
    - If you don't already have a `mods.json` file in the `mods` folder, create one with this as the contents:
@@ -40,7 +42,7 @@
    ```
 
 4. **Install the APWorld**
-   - On the same latest release page, download the `.apworld` file found at the bottom.
+   - On the same [latest release](https://github.com/dlueben1/Viva-Pinata-TiP-Archipelago/releases/latest) page, download the `.apworld` file found at the bottom.
    - Once downloaded, open your Archipelago Launcher
    - In the launcher, search for "Install APWorld" and click "Open"
    - Select the `.apworld` file
