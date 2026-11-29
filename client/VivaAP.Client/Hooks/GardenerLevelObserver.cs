@@ -56,6 +56,9 @@ internal sealed class GardenerLevelObserver : MemoryObserver
                 lock (goalLock) level = observedLevel;
                 if (level.HasValue && level.Value >= goal)
                 {
+                    // A ClientGoal send can synchronously cause automatic release messages.
+                    // Presentation suppression must precede that send and survive reconnects.
+                    NativeNotifications.SuppressOutgoing(session);
                     try
                     {
                         // Reconcile on each login, including a previous send whose acknowledgement

@@ -138,6 +138,8 @@ public static class ArchipelagoClient
                 var current = probedUri != null
                     ? ArchipelagoSessionFactory.CreateSession(probedUri)
                     : ArchipelagoSessionFactory.CreateSession(host, port);
+                current.MessageLog.OnMessageReceived += OnMessageReceived;
+                using var notifications = new NativeNotifications.Connection(current);
                 using var connection = CancellationTokenSource.CreateLinkedTokenSource(cancel);
                 var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
                 var transportSettled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -278,7 +280,12 @@ public static class ArchipelagoClient
                         _ = ReceivedItems;
                         session = current;
                         SlotData = login.SlotData;
-                        current.MessageLog.OnMessageReceived += OnMessageReceived;
+                        try { notifications.Activate(connection.Token); }
+                        catch (Exception ex)
+                        {
+                            notifications.Dispose();
+                            NativeNotifications.Log($"connection presentation disabled: {ex.Message}");
+                        }
                         NativeStateSynchronizer.Attach(current);
                         LocationChecks.Attach(current);
                         RefreshReceivedItems(current.Items.AllItemsReceived);
@@ -358,6 +365,7 @@ public static class ArchipelagoClient
                     CoinRewards.Disconnect();
                     NativeStateSynchronizer.Stop();
                     LocationChecks.Detach();
+                    notifications.Dispose();
                     current.MessageLog.OnMessageReceived -= OnMessageReceived;
                     current.Socket.SocketClosed -= OnClosed;
                     current.Socket.PacketsSent -= OnPacketsSent;
@@ -560,6 +568,7 @@ public static class ArchipelagoClient
         lock (Gate)
         {
             Shutdown.Cancel();
+            NativeNotifications.Stop();
             CoinRewards.Disconnect();
             NativeStateSynchronizer.Stop();
             LocationChecks.Detach();

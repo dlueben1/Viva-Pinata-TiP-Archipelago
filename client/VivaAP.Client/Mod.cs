@@ -6,6 +6,7 @@ using VivaAP.Client.Patches;
 using VivaAP.Client.Patches.MainMenu;
 using VivaAP.Client.Patches.SeedBag;
 using VivaAP.Client.Patches.Seedos;
+using VivaAP.Client.Patches.Notifications;
 
 namespace VivaAP.Client;
 
@@ -61,10 +62,11 @@ public static class Mod
                     [.. SeedosPatches.Create(), new Patch_SeedBagAdmission(), new Patch_SeedBagMembership(),
                         new Patch_SeedBagEligibility(),
                         new Patch_MainMenuSetup(), new Patch_MainMenuSelection(), new Patch_MainMenuPresentation(),
-                        new Patch_CoinRewards()],
+                        new Patch_CoinRewards(), .. NotificationNative.Create()],
                     [.. SeedosPatches.Dependencies, .. Patch_SeedBagEligibility.Dependencies,
                         .. MainMenuAvailability.Dependencies, Patch_CoinRewards.Credit]
                 );
+                NativeNotifications.Start();
 
                 // Register the hooks from each feature's observer
                 hooks = new GameHooks();
