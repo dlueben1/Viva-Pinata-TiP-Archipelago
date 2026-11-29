@@ -114,20 +114,6 @@ internal sealed class AwardObserver : MemoryObserver
             return;
         }
 
-        // Send the check (the server should handle deduplication if for some reason we're re-sending this check)
-        if (
-            ArchipelagoClient.Session != null
-            && ArchipelagoClient.Session!.Locations.AllMissingLocations.Contains(locationId.Value)
-        )
-        {
-            ArchipelagoClient.Session!.Locations.CompleteLocationChecks(locationId.Value);
-        }
-        // Log a warning if this didn't work - it may be for a valid reason, like the check not being in logic for this slot.
-        else
-        {
-            LogUtility.Warn(
-                $"Archipelago Location ID {locationId.Value} for award '{name}' already completed or not present in current slot."
-            );
-        }
+        LocationChecks.Queue(locationId.Value);
     }
 }

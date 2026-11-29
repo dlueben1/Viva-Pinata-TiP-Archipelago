@@ -1,7 +1,6 @@
 using System;
-using System.Collections.Generic;
 using System.Runtime.InteropServices;
-using System.Text;
+using Archipelago.MultiClient.Net;
 using Archipelago.MultiClient.Net.Helpers;
 using Archipelago.MultiClient.Net.Models;
 using VivaAP.Client.Utils;
@@ -14,6 +13,9 @@ namespace VivaAP.Client.Interop
     /// </summary>
     public static class NativeStateSynchronizer
     {
+        private static readonly object ReceiptGate = new();
+        private static ArchipelagoSession? attachedSession;
+        private static int processedItems;
         #region Native Functions
 
         [DllImport(
@@ -112,9 +114,20 @@ namespace VivaAP.Client.Interop
             {
                 throw new InvalidOperationException("Failed to prepare native item hooks.");
             }
+        }
 
-            // Listen for Archipelago Items
-            ArchipelagoClient.Session!.Items.ItemReceived += OnItemReceived;
+        internal static void Attach(ArchipelagoSession session)
+        {
+            lock (ReceiptGate)
+            {
+                Stop();
+                attachedSession = session;
+                session.Items.ItemReceived += OnItemReceived;
+                // Login may deliver receipts before the continuation validates the slot. Catch
+                // up from history after binding, then let the single subscription handle updates.
+                if (session.Items is ReceivedItemsHelper helper)
+                    OnItemReceived(helper);
+            }
         }
 
         private static void RegisterBlueprints()
@@ -207,8 +220,25 @@ namespace VivaAP.Client.Interop
 
         private static void OnItemReceived(ReceivedItemsHelper helper)
         {
+            lock (ReceiptGate)
+            {
+                if (attachedSession?.Items != helper)
+                    return;
+                // Index-zero replay can queue old receipts without firing their events. Use
+                // receipt positions, not the queue head, and never replay an applied position.
+                while (helper.Any()) helper.DequeueItem();
+                var history = helper.AllItemsReceived;
+                while (processedItems < history.Count)
+                {
+                    HandleItem(history[processedItems]);
+                    processedItems++;
+                }
+            }
+        }
+
+        private static void HandleItem(ItemInfo item)
+        {
             // Determine what category the item is from
-            ItemInfo item = helper.PeekItem();
             APItemType? category = ItemUtility.ClassifyItem(item);
 
             // If somehow we don't know what category this item is, we can't handle it
@@ -230,7 +260,6 @@ namespace VivaAP.Client.Interop
                     if (!item.ItemDisplayName.EndsWith(suffix, StringComparison.Ordinal))
                     {
                         LogUtility.Error($"Unexpected blueprint: {item.ItemDisplayName}");
-                        helper.DequeueItem();
                         return;
                     }
 
@@ -312,9 +341,6 @@ namespace VivaAP.Client.Interop
                     break;
                 }
             }
-
-            // Finally, dequeue the item since we've successfully handled it
-            helper.DequeueItem();
         }
 
         #endregion
@@ -350,9 +376,11 @@ namespace VivaAP.Client.Interop
 
         public static void Stop()
         {
-            if (ArchipelagoClient.Session != null)
+            lock (ReceiptGate)
             {
-                ArchipelagoClient.Session.Items.ItemReceived -= OnItemReceived;
+                if (attachedSession != null)
+                    attachedSession.Items.ItemReceived -= OnItemReceived;
+                attachedSession = null;
             }
         }
 

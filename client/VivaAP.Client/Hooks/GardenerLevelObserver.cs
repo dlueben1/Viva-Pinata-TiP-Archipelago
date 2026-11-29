@@ -1,48 +1,94 @@
-﻿using VivaAP.Client.Interop;
+using Archipelago.MultiClient.Net;
+using Archipelago.MultiClient.Net.Enums;
+using Archipelago.MultiClient.Net.Packets;
+using VivaAP.Client.Interop;
 using VivaAP.Client.Utils;
 
 namespace VivaAP.Client.Hooks;
 
 internal sealed class GardenerLevelObserver : MemoryObserver
 {
+    private readonly object goalLock = new();
+    private uint? observedLevel;
+    private bool victoryLogged;
+
     protected override string Name => "Gardener Level";
     protected override uint Address => 0x8252E798;
 
     protected override int RegisterHook(GameHooks hooks) =>
         hooks.Register(Address, 3, 0x14, Observe);
 
-    /// <summary>
-    /// When the player levels up, attempt to send the appropriate check
-    /// </summary>
     protected override void Observe(HookEvent item)
     {
-        if ((item.Flags & HookEventFlags.Field) != 0)
-            ArchipelagoClient.ReportGardenerLevel(item.After);
+        if ((item.Flags & HookEventFlags.Field) == 0)
+            return;
 
-        // Only fire if the level has increased
-        if ((item.Flags & 1) != 0 && item.After > item.Before)
+        // Setter observations count even when After == Before. Keep the latest valid native
+        // value across temporary outages; an AP level model is not a native observation.
+        lock (goalLock) observedLevel = item.After;
+
+        if (item.After > item.Before)
         {
-            // Log it
             LogUtility.Info($"Gardener Level increased: {item.Before} -> {item.After}");
+            LocationChecks.Queue($"Reach Gardener Level {item.After}");
+        }
+    }
 
-            // Find the location for this level
-            var location =
-                ArchipelagoClient.Session?.Locations.GetLocationIdFromName(
-                    Mod.GameName,
-                    $"Reach Gardener Level {item.After}"
-                ) ?? -1;
+    internal void OnConnected(ArchipelagoSession session, CancellationToken cancel)
+    {
+        var slotData = ArchipelagoClient.SlotData;
+        int goal = slotData != null
+            && slotData.TryGetValue("reach_gardener_level", out var value)
+            && int.TryParse(value?.ToString(), out var threshold) && threshold > 0
+                ? threshold : 0;
+        if (goal > 0)
+            _ = Task.Run(() => ReportVictoryAsync(session, goal, cancel));
+    }
 
-            // If the check doesn't exist, log this
-            if (location == -1)
+    private async Task ReportVictoryAsync(ArchipelagoSession session, int goal, CancellationToken cancel)
+    {
+        bool reportedFailure = false;
+        try
+        {
+            while (!cancel.IsCancellationRequested && session.Socket.Connected)
             {
-                LogUtility.Warn($"Location for Gardener Level {item.After} not found.");
-            }
-            // Otherwise, send the check!
-            else
-            {
-                // Send the check
-                ArchipelagoClient.Session?.Locations.CompleteLocationChecks(location);
+                uint? level;
+                lock (goalLock) level = observedLevel;
+                if (level.HasValue && level.Value >= goal)
+                {
+                    try
+                    {
+                        // Reconcile on each login, including a previous send whose acknowledgement
+                        // was lost. Goal status is monotonic and repeated reports are idempotent.
+                        var status = await session.DataStorage.GetClientStatusAsync()
+                            .WaitAsync(TimeSpan.FromSeconds(5), cancel);
+                        if (status != ArchipelagoClientState.ClientGoal)
+                        {
+                            await session.Socket.SendPacketAsync(new StatusUpdatePacket
+                                { Status = ArchipelagoClientState.ClientGoal })
+                                .WaitAsync(TimeSpan.FromSeconds(5), cancel);
+                        }
+                        lock (goalLock)
+                        {
+                            if (!victoryLogged)
+                            {
+                                victoryLogged = true;
+                                LogUtility.Info($"Archipelago goal achieved at Gardener Level {level.Value}.");
+                            }
+                        }
+                        return; // At most one successful victory report per connection.
+                    }
+                    catch (OperationCanceledException) when (cancel.IsCancellationRequested) { return; }
+                    catch (Exception ex)
+                    {
+                        if (!reportedFailure)
+                            LogUtility.Warn($"Could not report Gardener Level victory; will retry: {ex.Message}");
+                        reportedFailure = true;
+                    }
+                }
+                await Task.Delay(reportedFailure ? 5000 : 1000, cancel);
             }
         }
+        catch (OperationCanceledException) when (cancel.IsCancellationRequested) { }
     }
 }

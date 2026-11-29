@@ -1,5 +1,4 @@
 using System.Runtime.InteropServices;
-using Archipelago.MultiClient.Net;
 using VivaAP.Client.Hooks;
 using VivaAP.Client.Interop;
 using VivaAP.Client.Utils;
@@ -15,7 +14,8 @@ public static class Mod
     public const int SuccessToken = 0x56495631;
     private static readonly object _lock = new();
     private static GameHooks? hooks;
-    private static MemoryObserver[] observers;
+    private static MemoryObserver[] observers = [];
+    private static GardenerLevelObserver? gardenerLevels;
     private static bool initialized;
     public static string GameName => "Viva Pinata: Trouble in Paradise";
 
@@ -35,7 +35,8 @@ public static class Mod
                 return SuccessToken;
 
             // Initialize Observers
-            observers = new MemoryObserver[] { new GardenerLevelObserver(), new AwardObserver() };
+            gardenerLevels = new GardenerLevelObserver();
+            observers = new MemoryObserver[] { gardenerLevels, new AwardObserver() };
 
             try
             {
@@ -93,6 +94,7 @@ public static class Mod
                 );
 
                 // Launch the Archipelago Connection as a background task, so we don't block the managed entrypoint
+                ArchipelagoClient.LoggedIn += gardenerLevels.OnConnected;
                 apConnectTask = Task.Run(async () =>
                 {
                     var result = await ArchipelagoClient.ConnectAsync(
@@ -111,6 +113,9 @@ public static class Mod
             }
             catch (Exception ex)
             {
+                if (gardenerLevels != null)
+                    ArchipelagoClient.LoggedIn -= gardenerLevels.OnConnected;
+                ArchipelagoClient.Disconnect();
                 PatchManager.Stop();
                 hooks?.Dispose();
                 hooks = null;
@@ -127,9 +132,10 @@ public static class Mod
         {
             try
             {
+                ArchipelagoClient.Disconnect();
+                if (gardenerLevels != null)
+                    ArchipelagoClient.LoggedIn -= gardenerLevels.OnConnected;
                 PatchManager.Stop();
-                CoinRewards.Disconnect();
-                NativeStateSynchronizer.Stop();
                 hooks?.Dispose();
             }
             catch (Exception ex)

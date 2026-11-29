@@ -23,6 +23,9 @@ internal static class CoinRewards
     {
         lock (Gate)
         {
+            // Retire any earlier worker before publishing this connection's snapshot.
+            ready = false;
+            connection?.Cancel();
             var slot = (session.RoomState.Seed, session.ConnectionInfo.Team, session.ConnectionInfo.Slot);
             if (scope != slot)
             {
