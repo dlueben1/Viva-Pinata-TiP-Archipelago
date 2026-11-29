@@ -21,6 +21,8 @@ internal static class NotificationNative
     [ThreadStatic] private static uint addingBar;
     private static int draining;
     private static volatile bool faulted;
+    private const long DispatchRetryMs = 250;
+    private static long nextDispatchAttempt;
     private static long lastDeferredLog;
 
     internal static readonly GuestFunction[] Dependencies =
@@ -43,9 +45,13 @@ internal static class NotificationNative
         reason = "subject unavailable";
         if (subject == 0) return false;
         uint state = context.ReadUInt32(subject + 0x1DC);
-        reason = $"subject {subject:X8} busy (state={state})";
-        return state == 1 &&
-            context.ReadUInt32(subject + 0x1E0) == context.ReadUInt32(subject + 0x1E4) &&
+        if (state != 1)
+        {
+            reason = "subject preview active";
+            return false;
+        }
+        reason = "subject queue/helper busy";
+        return context.ReadUInt32(subject + 0x1E0) == context.ReadUInt32(subject + 0x1E4) &&
             context.ReadUInt32(subject + 0x1F8) != 0 && context.ReadUInt32(subject + 0x1FC) != 0 &&
             context.ReadUInt32(subject + 0x208) == 0 && context.ReadUInt32(subject + 0x20C) == 0;
     }
@@ -75,31 +81,35 @@ internal static class NotificationNative
         if (!SubjectIdle(context, context.ReadUInt32(bar + 0x270), out reason) ||
             !SubjectIdle(context, context.ReadUInt32(bar + 0x274), out reason)) return false;
 
-        uint count = context.ReadUInt32(bar + 0x238);
-        reason = "native capacity reserved for vanilla cards";
-        if (count >= 6) return false; // Eight native slots; leave two for vanilla admission.
-        var live = new HashSet<uint>();
-        uint node = context.ReadUInt32(bar + 0x25C);
-        for (uint i = 0; i < count; i++)
-        {
-            if (node == 0) return false;
-            live.Add(context.ReadUInt32(node + 8));
-            node = context.ReadUInt32(node + 4);
-        }
-        if (node != 0 || live.Count != count) return false;
-        foreach (var key in Previews.Keys)
-            if (key.Bar == handle && !live.Contains(key.Handle)) Previews.TryRemove(key, out _);
-        reason = "two AP cards already present; dismiss one to admit the next";
-        if (live.Count(id => Previews.ContainsKey((handle, id))) >= 2) return false;
+        // AddAlert owns the eight-slot capacity decision, native eviction and pending
+        // admission. Displayed-card counts are not an AP readiness requirement.
         reason = "native presentation disabled/loading";
         return context.CallGuest(CanShow, []) != 0 &&
             context.CallGuest(Enabled, [context.ReadUInt32(bar + 4)]) != 0 &&
             context.CallGuest(Loading, [bar]) == 0;
     }
 
+    internal static bool TryBeginTick()
+    {
+        if (faulted || !NativeNotifications.HasPending ||
+            Environment.TickCount64 < Volatile.Read(ref nextDispatchAttempt) ||
+            Interlocked.CompareExchange(ref draining, 1, 0) != 0) return false;
+        long now = Environment.TickCount64;
+        if (now < Volatile.Read(ref nextDispatchAttempt))
+        {
+            Volatile.Write(ref draining, 0);
+            return false;
+        }
+        // Admission is host-only and happens before even capturing the guest bar.
+        // Busy UI must not repeat dozens of bridge/VirtualQuery reads every frame.
+        Volatile.Write(ref nextDispatchAttempt, now + DispatchRetryMs);
+        return true;
+    }
+
+    internal static void EndTick() => Volatile.Write(ref draining, 0);
+
     internal static void Tick(PatchContext context, uint bar, uint owner, uint handle)
     {
-        if (faulted || !NativeNotifications.HasPending || Interlocked.CompareExchange(ref draining, 1, 0) != 0) return;
         try
         {
             if (!Ready(context, bar, owner, handle, out var reason))
@@ -123,7 +133,6 @@ internal static class NotificationNative
             faulted = true;
             NativeNotifications.Log($"native dispatch disabled for this process after uncertain failure: {ex.Message}");
         }
-        finally { Volatile.Write(ref draining, 0); }
     }
 
     private static void Submit(PatchContext context, uint bar, uint barHandle, NativeNotifications.Request request)
@@ -178,6 +187,7 @@ internal static class NotificationNative
             if (!Contains(context, bar, handle))
                 throw new InvalidOperationException($"Created handle {handle:X8} absent from native queues.");
             Previews[(barHandle, handle)] = request.Preview;
+            PrunePreviews(context, bar, barHandle);
             NativeNotifications.Log($"submitted Jeffe card {handle:X8}, bar {barHandle:X8}, pending={context.ReadUInt32(bar + 0x27C) != 0}, body={request.Body.Length} UTF-16 units.");
         }
         finally
@@ -205,10 +215,32 @@ internal static class NotificationNative
         return false;
     }
 
+    private static void PrunePreviews(PatchContext context, uint bar, uint barHandle)
+    {
+        // Only after submission: eviction/dismissal must not leave unbounded host
+        // entries, but waiting for dispatch requires no card-list traversal at all.
+        // Normally at most eight displayed cards plus the one newly pending card.
+        Span<uint> live = stackalloc uint[9];
+        int count = 0;
+        foreach (uint head in new uint[] { 0x25C, 0x27C })
+        {
+            uint node = context.ReadUInt32(bar + head);
+            while (node != 0 && count < live.Length)
+            {
+                live[count++] = context.ReadUInt32(node + 8);
+                node = context.ReadUInt32(node + 4);
+            }
+            if (node != 0) return; // Do not prune from an incomplete snapshot.
+        }
+        foreach (var entry in Previews)
+            if (entry.Key.Bar == barHandle && !live[..count].Contains(entry.Key.Handle))
+                Previews.TryRemove(entry.Key, out _);
+    }
+
     internal static void Destroy(uint barHandle)
     {
-        foreach (var key in Previews.Keys)
-            if (key.Bar == barHandle) Previews.TryRemove(key, out _);
+        foreach (var entry in Previews)
+            if (entry.Key.Bar == barHandle) Previews.TryRemove(entry.Key, out _);
         NativeNotifications.Log($"bar {barHandle:X8} destroyed; native card tracking cleared, queued requests retained for the next garden.");
     }
 
@@ -240,10 +272,19 @@ internal sealed class Patch_NotificationTick : Patch
     public override uint Address => 0x825D54F0;
     public override void Execute(PatchContext context)
     {
-        uint bar = context.GetGuestAddress(3);
-        uint owner = context.ReadUInt32(bar + 0x20), handle = context.ReadUInt32(bar + 0x178);
-        context.CallOriginal(); // Preserve original f1 and all arguments, exactly once.
-        NotificationNative.Tick(context, bar, owner, handle);
+        if (!NotificationNative.TryBeginTick())
+        {
+            context.CallOriginal();
+            return;
+        }
+        try
+        {
+            uint bar = context.GetGuestAddress(3);
+            uint owner = context.ReadUInt32(bar + 0x20), handle = context.ReadUInt32(bar + 0x178);
+            context.CallOriginal(); // Preserve original f1 and all arguments, exactly once.
+            NotificationNative.Tick(context, bar, owner, handle);
+        }
+        finally { NotificationNative.EndTick(); }
     }
 }
 
