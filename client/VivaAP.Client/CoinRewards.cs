@@ -1,6 +1,6 @@
 using Archipelago.MultiClient.Net;
-using Archipelago.MultiClient.Net.Enums;
 using Archipelago.MultiClient.Net.Models;
+using Archipelago.MultiClient.Net.Packets;
 using Newtonsoft.Json.Linq;
 using VivaAP.Client.Patches;
 using VivaAP.Client.Utils;
@@ -12,6 +12,7 @@ internal static class CoinRewards
     private const string StorageKey = "vivaap_coins_granted";
     private const long TenCoins = (long)APItemType.Coin;
     private const long FiveHundredCoins = TenCoins + 1;
+    private static readonly TimeSpan StorageTimeout = TimeSpan.FromSeconds(5);
     private static readonly object Gate = new();
     private static (string Seed, int Team, int Slot)? scope;
     private static CancellationTokenSource? connection;
@@ -35,7 +36,7 @@ internal static class CoinRewards
 
             var cancel = new CancellationTokenSource();
             connection = cancel;
-            _ = Task.Run(() => SynchronizeAsync(session, cancel.Token));
+            _ = Task.Run(() => SynchronizeAsync(session, cancel));
         }
     }
 
@@ -67,92 +68,146 @@ internal static class CoinRewards
         }
     }
 
-    private static async Task SynchronizeAsync(ArchipelagoSession session, CancellationToken cancel)
+    private static async Task SynchronizeAsync(ArchipelagoSession session, CancellationTokenSource cancelSource)
     {
+        var cancel = cancelSource.Token;
         IReadOnlyList<ItemInfo>? previousHistory = null;
         long historyTotal = 0;
         long? stored = null;
         bool reportedFailure = false;
 
-        while (!cancel.IsCancellationRequested && session.Socket.Connected)
+        try
         {
-            try
+            while (!cancel.IsCancellationRequested && session.Socket.Connected)
             {
-                stored ??= await LoadCounterAsync(session, cancel);
-                var history = session.Items.AllItemsReceived;
-                if (!ReferenceEquals(history, previousHistory))
+                try
                 {
-                    historyTotal = 0;
-                    // The library reconciles packets by index and exposes each receipt at its list position.
-                    for (int index = 0; index < history.Count; index++)
-                        historyTotal += history[index].ItemId switch
-                        {
-                            TenCoins => 10,
-                            FiveHundredCoins => 500,
-                            _ => 0
-                        };
-                    previousHistory = history;
+                    stored ??= await LoadCounterAsync(session, cancel);
+                    var history = session.Items.AllItemsReceived;
+                    if (!ReferenceEquals(history, previousHistory))
+                    {
+                        historyTotal = 0;
+                        // The library reconciles packets by index and exposes each receipt at its list position.
+                        for (int index = 0; index < history.Count; index++)
+                            historyTotal += history[index].ItemId switch
+                            {
+                                TenCoins => 10,
+                                FiveHundredCoins => 500,
+                                _ => 0
+                            };
+                        previousHistory = history;
+                    }
+
+                    long pending;
+                    lock (Gate)
+                    {
+                        if (cancel.IsCancellationRequested || !ReferenceEquals(connection, cancelSource))
+                            return;
+
+                        applied = Math.Max(applied, stored.Value);
+                        entitled = historyTotal;
+                        ready = true;
+                        pending = applied;
+                    }
+
+                    if (pending > stored.Value)
+                        stored = await StoreAtLeastAsync(session, pending, cancel);
+                    reportedFailure = false;
+                }
+                catch (OperationCanceledException) when (cancel.IsCancellationRequested)
+                {
+                    return;
+                }
+                catch (Exception ex)
+                {
+                    if (!reportedFailure)
+                        ArchipelagoClient.SafeLog(
+                            $"Archipelago coin counter synchronization will retry: {ex.Message}",
+                            warning: true);
+                    reportedFailure = true;
                 }
 
-                long pending;
-                lock (Gate)
-                {
-                    if (cancel.IsCancellationRequested)
-                        return;
-
-                    applied = Math.Max(applied, stored.Value);
-                    entitled = historyTotal;
-                    ready = true;
-                    pending = applied;
-                }
-
-                if (pending > stored.Value)
-                    stored = await StoreAtLeastAsync(session, pending, cancel);
-                reportedFailure = false;
+                await Task.Delay(reportedFailure ? 1000 : 200, cancel);
             }
-            catch (OperationCanceledException) when (cancel.IsCancellationRequested)
-            {
-                return;
-            }
-            catch (Exception ex)
-            {
-                if (!reportedFailure)
-                    LogUtility.Warn($"Archipelago coin counter synchronization will retry: {ex.Message}");
-                reportedFailure = true;
-            }
-
-            await Task.Delay(reportedFailure ? 1000 : 200);
         }
-
-        lock (Gate)
+        catch (OperationCanceledException) when (cancel.IsCancellationRequested)
         {
-            if (!cancel.IsCancellationRequested)
-                ready = false;
+        }
+        finally
+        {
+            lock (Gate)
+            {
+                if (ReferenceEquals(connection, cancelSource))
+                    ready = false;
+            }
+            cancelSource.Dispose();
         }
     }
 
     private static async Task<long> LoadCounterAsync(ArchipelagoSession session, CancellationToken cancel)
     {
-        cancel.ThrowIfCancellationRequested();
-        var counter = session.DataStorage[Scope.Slot, StorageKey];
-        // Explicitly supply the default. Some servers compare Max's operand with null for a missing key.
-        counter.Initialize(0L);
-        var value = await counter.GetAsync().WaitAsync(TimeSpan.FromSeconds(5), cancel);
-        if (value is null || value.Type != JTokenType.Integer || (long)value < 0)
-            throw new InvalidOperationException("The server did not return an initialized coin counter.");
+        string key = $"Slot:{session.ConnectionInfo.Slot}:{StorageKey}";
+        var value = await ArchipelagoClient.GetDataStorageValueAsync(session, key, StorageTimeout, cancel);
+        if (value is null || value.Type == JTokenType.Null)
+            return 0L;
+        if (value.Type != JTokenType.Integer || (long)value < 0)
+            throw new InvalidOperationException("The server did not return a valid coin counter.");
         return (long)value;
     }
 
     private static async Task<long> StoreAtLeastAsync(ArchipelagoSession session, long total, CancellationToken cancel)
     {
         cancel.ThrowIfCancellationRequested();
-        var reply = new TaskCompletionSource<JToken>(TaskCreationOptions.RunContinuationsAsynchronously);
-        var counter = session.DataStorage[Scope.Slot, StorageKey];
-        session.DataStorage[Scope.Slot, StorageKey] = counter + Operation.Max(total)
-            + Callback.Add((_, value, _) => reply.TrySetResult(value));
-        var value = await reply.Task.WaitAsync(TimeSpan.FromSeconds(5), cancel);
-        if (value.Type != JTokenType.Integer || (long)value < total)
-            throw new InvalidOperationException("The server did not confirm the cumulative coin total.");
-        return (long)value;
+        string key = $"Slot:{session.ConnectionInfo.Slot}:{StorageKey}";
+        string reference = Guid.NewGuid().ToString("N");
+        var reply = new TaskCompletionSource<JToken?>(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        void OnPacket(ArchipelagoPacketBase packet)
+        {
+            if (packet is SetReplyPacket { AdditionalArguments: not null } setReply &&
+                setReply.AdditionalArguments.TryGetValue("Reference", out var token) &&
+                token.Type == JTokenType.String &&
+                (string?)token == reference)
+            {
+                reply.TrySetResult(setReply.Value);
+            }
+        }
+        void OnClosed(string _) => reply.TrySetException(new IOException("Archipelago socket closed."));
+        void OnError(Exception ex, string _)
+        {
+            if (!session.Socket.Connected)
+                reply.TrySetException(new IOException("Archipelago socket faulted.", ex));
+        }
+
+        session.Socket.PacketReceived += OnPacket;
+        session.Socket.SocketClosed += OnClosed;
+        session.Socket.ErrorReceived += OnError;
+        try
+        {
+            if (!session.Socket.Connected)
+                throw new IOException("Archipelago socket is not connected.");
+
+            // Explicitly supply a numeric default: 6.7.1's DataStorageHelper omits DefaultValue,
+            // which serializes "default": null and fails Max on servers when the key is absent.
+            var packet = new SetPacket
+            {
+                Key = key,
+                DefaultValue = 0L,
+                Operations = [Operation.Max(total)],
+                WantReply = true,
+                AdditionalArguments = new Dictionary<string, JToken> { ["Reference"] = reference }
+            };
+            await session.Socket.SendPacketAsync(packet).WaitAsync(StorageTimeout, cancel);
+            var value = await reply.Task.WaitAsync(StorageTimeout, cancel);
+            if (value is null || value.Type != JTokenType.Integer || (long)value < total)
+                throw new InvalidOperationException("The server did not confirm the cumulative coin total.");
+            return (long)value;
+        }
+        finally
+        {
+            session.Socket.PacketReceived -= OnPacket;
+            session.Socket.SocketClosed -= OnClosed;
+            session.Socket.ErrorReceived -= OnError;
+        }
     }
 }

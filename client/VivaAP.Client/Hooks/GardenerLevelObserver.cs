@@ -59,30 +59,37 @@ internal sealed class GardenerLevelObserver : MemoryObserver
                     try
                     {
                         // Reconcile on each login, including a previous send whose acknowledgement
-                        // was lost. Goal status is monotonic and repeated reports are idempotent.
-                        var status = await session.DataStorage.GetClientStatusAsync()
-                            .WaitAsync(TimeSpan.FromSeconds(5), cancel);
+                        // was lost. Confirm the server applied ClientGoal before finishing.
+                        var status = await ArchipelagoClient.GetClientStatusAsync(
+                            session, TimeSpan.FromSeconds(5), cancel);
                         if (status != ArchipelagoClientState.ClientGoal)
                         {
                             await session.Socket.SendPacketAsync(new StatusUpdatePacket
                                 { Status = ArchipelagoClientState.ClientGoal })
                                 .WaitAsync(TimeSpan.FromSeconds(5), cancel);
+
+                            status = await ArchipelagoClient.GetClientStatusAsync(
+                                session, TimeSpan.FromSeconds(5), cancel);
+                            if (status != ArchipelagoClientState.ClientGoal)
+                                throw new IOException("The server did not confirm goal completion.");
                         }
                         lock (goalLock)
                         {
                             if (!victoryLogged)
                             {
                                 victoryLogged = true;
-                                LogUtility.Info($"Archipelago goal achieved at Gardener Level {level.Value}.");
+                                ArchipelagoClient.SafeLog($"Archipelago goal achieved at Gardener Level {level.Value}.");
                             }
                         }
-                        return; // At most one successful victory report per connection.
+                        return; // At most one confirmed victory report per connection.
                     }
                     catch (OperationCanceledException) when (cancel.IsCancellationRequested) { return; }
                     catch (Exception ex)
                     {
                         if (!reportedFailure)
-                            LogUtility.Warn($"Could not report Gardener Level victory; will retry: {ex.Message}");
+                            ArchipelagoClient.SafeLog(
+                                $"Could not report Gardener Level victory; will retry: {ex.Message}",
+                                warning: true);
                         reportedFailure = true;
                     }
                 }

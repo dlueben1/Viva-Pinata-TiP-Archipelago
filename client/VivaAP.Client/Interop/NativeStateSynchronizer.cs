@@ -228,6 +228,7 @@ namespace VivaAP.Client.Interop
                 // receipt positions, not the queue head, and never replay an applied position.
                 while (helper.Any()) helper.DequeueItem();
                 var history = helper.AllItemsReceived;
+                ArchipelagoClient.RefreshReceivedItems(history);
                 while (processedItems < history.Count)
                 {
                     HandleItem(history[processedItems]);
