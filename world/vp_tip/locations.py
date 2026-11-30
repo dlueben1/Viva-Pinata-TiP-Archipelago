@@ -33,7 +33,7 @@ for award in data.awards.values():
     ):
         continue
 
-    # TEMP: We're going to ignore non-pinata checks for now!
+    # Plant awards are added below using their seed names.
     if not award["activity"].startswith("animal_"):
         continue
 
@@ -79,8 +79,7 @@ for award in data.awards.values():
     award_locations[location_name] = id
     award_location_names[award["native_event_award_id"]] = location_name
 
-# Plant awards are logical events today. Keeping their names in the same registry
-# lets a future network location replace the event without another XP source.
+# Plant awards share the native catalog enumeration with animal awards.
 plant_seed_names = {}
 for display_name, seed in data.catalog_costolot.items():
     if seed["ap_control"] == "1" and seed["shop_section"] == "Seed":
@@ -90,7 +89,7 @@ for display_name, seed in data.catalog_costolot.items():
         plant_seed_names[subject] = seed_item_names[seed["internal_name"]]
 
 plant_award_locations = {}
-for award_id, award in data.awards.items():
+for catalog_index, (award_id, award) in enumerate(data.awards.items()):
     if not award["activity"].startswith(("plant_", "biftree_")):
         continue
     activity_name = next(
@@ -101,8 +100,9 @@ for award_id, award in data.awards.items():
         continue
     plant_name = plant_seed_names[award["subject"]].removesuffix(" Seeds")
     location_name = f"{plant_name} ({activity_name})"
-    if location_name in plant_award_locations:
+    if location_name in award_locations:
         raise ValueError(f"Duplicate plant award location: {location_name}")
+    award_locations[location_name] = catalog_index + AWARD_CHECK_BASE_OFFSET
     plant_award_locations[location_name] = award_id
     award_location_names[award_id] = location_name
 

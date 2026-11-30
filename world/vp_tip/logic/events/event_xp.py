@@ -4,7 +4,7 @@ from rule_builder.rules import CanReachLocation, Has
 
 from ... import data
 from ...items import TIPItem
-from ...locations import TIPLocation, award_location_names, plant_award_locations, plant_seed_names
+from ...locations import TIPLocation, award_location_names, plant_seed_names
 from .event_fertilizer import compatible_fertilizer
 
 
@@ -50,13 +50,6 @@ def plant_award_rule(award):
 
 def create_xp_events(world):
     garden = world.get_region("Garden")
-    # Represent plants separately from their XP, just like randomized animal awards.
-    for location_name, award_id in plant_award_locations.items():
-        garden.add_event(
-            location_name=location_name, item_name=f"Award - {award_id}",
-            rule=plant_award_rule(data.awards[award_id]),
-            location_type=TIPLocation, item_type=TIPItem, show_in_spoiler=False,
-        )
     for row in xp_coverage():
         if row["status"] != "modeled":
             continue

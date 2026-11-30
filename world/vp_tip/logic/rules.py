@@ -2,6 +2,9 @@ from typing import TYPE_CHECKING
 from ..options import TIPOptions
 from .helpers import merge_rules
 from ..constants import MIN_GARDENER_LEVEL
+from .. import data
+from ..locations import plant_award_locations
+from .events.event_xp import plant_award_rule
 from .requirements.pinata_requirements import get_pinata_requirement_rules
 from .xp import GardenerLevel
 
@@ -15,6 +18,10 @@ def apply_rules(world: "TIPWorld", options: TIPOptions) -> None:
     rules = merge_rules(
         get_gardener_level_rules(options),
         get_pinata_requirement_rules(world, options),
+        {
+            name: plant_award_rule(data.awards[award_id])
+            for name, award_id in plant_award_locations.items()
+        },
     )
 
     # Register all completed rules with Archipelago

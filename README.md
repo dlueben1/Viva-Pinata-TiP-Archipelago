@@ -74,6 +74,7 @@
 ### Location Checks
 
 - Earn checks from non-legendary piñata awards, including Sour piñata awards.
+- Earn checks from all 114 native plant and tree growth and bonus growth awards.
 - Reach Gardener Levels to earn checks up to your selected goal level.
 
 ### Goals
@@ -89,11 +90,10 @@
 
 ### Current Limitations
 
-**This project is still in early development**. Plant and tree awards contribute to progression logic but are not randomized checks. Legendary piñata awards and trapping awards are not currently included as checks. Progression logic uses some gameplay assumptions and has not been fully validated in-game; compatibility with other mods is not yet established.
+**This project is still in early development**. Legendary piñata awards and trapping awards are not currently included as checks. Progression logic uses some gameplay assumptions and has not been fully validated in-game; compatibility with other mods is not yet established.
 
 Thus, I haven't yet implemented:
 
-- Plant/Fertilizer Checks
 - Shopkeeper shuffling
 - Tool shuffling
 - Packet shuffling
