@@ -6,6 +6,7 @@ from .logic.events.event_bart import create_bart_events
 from .logic.events.event_residents import create_resident_events
 from .logic.events.events_arfur import create_arfur_events
 from .logic.events.event_fertilizer import create_fertilizer_events
+from .logic.events.event_flowers import create_flower_events
 from .logic.events.event_xp import create_xp_events, MODELED_XP_TOTAL
 from .logic.xp import GardenerLevel, xp_for_level
 from .logic.rules import apply_rules
@@ -88,6 +89,7 @@ class TIPWorld(World):
         create_resident_events(self)
         create_master_romancer_events(self)
         create_tool_events(self)
+        create_flower_events(self)
         create_arfur_events(self)
         create_fertilizer_events(self)
         create_xp_events(self)

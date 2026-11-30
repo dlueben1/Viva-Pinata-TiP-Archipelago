@@ -35,7 +35,10 @@ MODELED_XP_TOTAL = sum(row["xp"] for row in xp_coverage() if row["status"] == "m
 
 
 def plant_award_rule(award):
-    rule = Has(plant_seed_names[award["subject"]])
+    if award["subject"] == "bulrush":
+        rule = Has("Bullrush Flower")
+    else:
+        rule = Has(plant_seed_names[award["subject"]])
     if award["subject"] in {"watercress", "waterlily"}:
         rule &= Has("Ponds")
     if "_catalyse" in award["activity"]:

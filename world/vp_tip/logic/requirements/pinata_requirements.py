@@ -18,16 +18,16 @@ def get_pinata_requirement_rules(world, options):
         "Arocknid (Visit)": (Ownable("Taffly") | Ownable("Raisant")) & GardenerLevel(6),
         "Arocknid (Romance)": Ownable("Buzzlegum"),
         "Arocknid (Variant #1)": Has("Bluebell Seeds"),
-        "Arocknid (Variant #2)": Has("Water Lily Seeds"),
-        "Arocknid (Variant #3)": Has("Jack 'o' Lantern"),
+        "Arocknid (Variant #2)": Has("Jack 'o' Lantern"),
+        "Arocknid (Variant #3)": Has("Water Lily Flower"),
     }
 
     badgesicle = {
         "Badgesicle (Visit)": Has("Blackberry Seeds") & Ownable("Geckie"),
         "Badgesicle (Romance)": Has("Tulip Seeds") & Ownable("Lemmoning"),
-        "Badgesicle (Variant #1)": Has("Apple Seeds"),
-        "Badgesicle (Variant #2)": Has("Bluebell Seeds"),
-        "Badgesicle (Variant #3)": Has("Water Lily Seeds"),
+        "Badgesicle (Variant #1)": Has("Bluebell Seeds"),
+        "Badgesicle (Variant #2)": Has("Apple Seeds"),
+        "Badgesicle (Variant #3)": Has("Water Lily Flower"),
     }
 
     barkbark = {
@@ -35,8 +35,8 @@ def get_pinata_requirement_rules(world, options):
         "Barkbark (Resident)": Has("Bone") & Has("Jelly"),
         "Barkbark (Romance)": Has("Spiked Collar"),
         "Barkbark (Variant #1)": Has("Banana Split"),
-        "Barkbark (Variant #2)": Has("Medicine"),
-        "Barkbark (Variant #3)": Has("Poison Ivy Seeds"),
+        "Barkbark (Variant #2)": Has("Poison Ivy Seeds"),
+        "Barkbark (Variant #3)": Has("Medicine"),
     }
 
     bispotti = {
@@ -44,7 +44,7 @@ def get_pinata_requirement_rules(world, options):
         "Bispotti (Resident)": Has("Poppy Seeds"),
         "Bispotti (Romance)": Has("Daisy Seeds"),
         "Bispotti (Variant #1)": Has("Bluebell Seeds"),
-        "Bispotti (Variant #2)": Has("Watercress Seeds"),
+        "Bispotti (Variant #2)": Has("Watercress Flower"),
         "Bispotti (Variant #3)": Has("Bread"),
     }
 
@@ -72,7 +72,7 @@ def get_pinata_requirement_rules(world, options):
     }
 
     brown_flutterscotch = {
-        "Brown Flutterscotch (Resident)": Has("Bullrush Seeds"),
+        "Brown Flutterscotch (Resident)": Has("Bullrush Flower"),
         "Brown Flutterscotch (Romance)": Has("Hazelnut Seeds"),
     }
 
@@ -81,7 +81,7 @@ def get_pinata_requirement_rules(world, options):
         "Bunnycomb (Romance)": Has("Radish Seeds"),
         "Bunnycomb (Variant #1)": Has("Gooseberry Seeds"),
         "Bunnycomb (Variant #2)": Has("Pumpkin Seeds"),
-        "Bunnycomb (Variant #3)": Has("Water Lily Seeds"),
+        "Bunnycomb (Variant #3)": Has("Water Lily Flower"),
     }
 
     buzzenge = {
@@ -135,16 +135,16 @@ def get_pinata_requirement_rules(world, options):
         & Has("Gem Seeds"),
         "Chewnicorn (Romance)": Has("Rainbow Gem"),
         "Chewnicorn (Variant #1)": Has("Bluebell Seeds"),
-        "Chewnicorn (Variant #2)": Has("Corn Seeds"),
-        "Chewnicorn (Variant #3)": Has("Water Lily Seeds"),
+        "Chewnicorn (Variant #2)": Has("Water Lily Seeds"),
+        "Chewnicorn (Variant #3)": Has("Corn Seeds"),
     }
 
     chippopotamus = {
         "Chippopotamus (Visit)": Has("Ponds")
-        & (Has("Watercress Seeds") | Has("Water Lily Seeds") | Has("Bullrush Seeds")),
+        & (Has("Watercress Seeds") | Has("Water Lily Seeds") | Has("Bullrush Flower")),
         "Chippopotamus (Resident)": Has("Watercress Seeds")
         & Has("Water Lily Seeds")
-        & Has("Bullrush Seeds"),
+        & Has("Bullrush Flower"),
         "Chippopotamus (Romance)": CanReachLocation("Candary (Master Romancer)")
         & Ownable("Candary")
         & Has("Bird of Paradise Seeds"),
@@ -172,9 +172,9 @@ def get_pinata_requirement_rules(world, options):
         & Has("Banana Seeds")
         & Has("Barrel"),
         "Cinnamonkey (Romance)": Has("Fez") & Has("Orange Tree Seeds"),
-        "Cinnamonkey (Variant #1)": Has("Blackberry Seeds"),
-        "Cinnamonkey (Variant #2)": Has("Chili Seeds"),
-        "Cinnamonkey (Variant #3)": Has("Water Lily Seeds"),
+        "Cinnamonkey (Variant #1)": Has("Chili Seeds"),
+        "Cinnamonkey (Variant #2)": Has("Blackberry Seeds"),
+        "Cinnamonkey (Variant #3)": Has("Water Lily Flower"),
     }
 
     cluckles = {
@@ -193,8 +193,8 @@ def get_pinata_requirement_rules(world, options):
         & Ownable("Cherrapin"),
         "Cocoadile (Visit)": Ownable("Cocoadile") & Ownable("Quackberry"),
         "Cocoadile (Romance)": Ownable("Swanana") & Has("Gold Teeth"),
-        "Cocoadile (Variant #1)": Has("Water Lily Seeds"),
-        "Cocoadile (Variant #2)": Has("Bluebell Seeds"),
+        "Cocoadile (Variant #1)": Has("Bluebell Seeds"),
+        "Cocoadile (Variant #2)": Has("Water Lily Seeds"),
         "Cocoadile (Variant #3)": Has("Buttercup Seeds"),
     }
 
@@ -205,7 +205,7 @@ def get_pinata_requirement_rules(world, options):
         & Has("Medicine"),
         "Crowla (Visit)": Ownable("Crowla") & Ownable("Lickatoad") & Has("Birdbath"),
         "Crowla (Romance)": Ownable("Shellybean"),
-        "Crowla (Variant #1)": Has("Water Lily Seeds"),
+        "Crowla (Variant #1)": Has("Water Lily Flower"),
         "Crowla (Variant #2)": Has("Bird of Paradise Seeds"),
         "Crowla (Variant #3)": Has("Bluebell Seeds"),
     }
@@ -215,17 +215,17 @@ def get_pinata_requirement_rules(world, options):
         "Custacean (Resident)": Has("Surfboard"),
         "Custacean (Romance)": Has("Apple Seeds") & Has("Watercress Seeds"),
         "Custacean (Variant #1)": Has("Orchid Seeds"),
-        "Custacean (Variant #2)": Has("Mushroom"),
-        "Custacean (Variant #3)": Has("Blackberry Jam"),
+        "Custacean (Variant #2)": Has("Blackberry Jam"),
+        "Custacean (Variant #3)": Has("Mushroom"),
     }
 
     doenut = {
         "Doenut (Visit)": Has("Long Grass")
         & (Has("Blueberry Bush Seeds") | Has("Bluebell Seeds")),
         "Doenut (Romance)": Has("Sunflower Seeds") & Has("Rose Seeds"),
-        "Doenut (Variant #1)": Has("Corn Seeds"),
-        "Doenut (Variant #2)": Has("Oak Seeds"),
-        "Doenut (Variant #3)": Has("Gooseberry Fool"),
+        "Doenut (Variant #1)": Has("Oak Seeds"),
+        "Doenut (Variant #2)": Has("Gooseberry Fool"),
+        "Doenut (Variant #3)": Has("Corn Seeds"),
     }
 
     # This species has no generated award locations.
@@ -233,7 +233,7 @@ def get_pinata_requirement_rules(world, options):
 
     dragumfly = {
         "Dragumfly (Visit)": GardenerLevel(26) & Ownable("Reddhott") & Has("Ponds"),
-        "Dragumfly (Resident)": Has("Bullrush Seeds"),
+        "Dragumfly (Resident)": Has("Bullrush Flower"),
         "Dragumfly (Romance)": Ownable("Raisant")
         & Ownable("Buzzlegum")
         & Has("Snapdragon Seeds"),
@@ -265,8 +265,8 @@ def get_pinata_requirement_rules(world, options):
         & Has("Pea Seeds")
         & Has("Ballet Shoes"),
         "Elephanilla (Variant #1)": Has("Bluebell Seeds"),
-        "Elephanilla (Variant #2)": Has("Buttercup Seeds"),
-        "Elephanilla (Variant #3)": Has("Poppy Seeds"),
+        "Elephanilla (Variant #2)": Has("Poppy Seeds"),
+        "Elephanilla (Variant #3)": Has("Buttercup Seeds"),
     }
 
     fizzlybear = {
@@ -280,9 +280,9 @@ def get_pinata_requirement_rules(world, options):
         & Has("Jiggy Earrings")
         & Has("Shark Tooth Necklace")
         & Has("Breegull Carrier"),
-        "Fizzlybear (Variant #1)": Has("Sunflower Seeds"),
-        "Fizzlybear (Variant #2)": Has("Carrot Seeds"),
-        "Fizzlybear (Variant #3)": Has("Watercress Seeds"),
+        "Fizzlybear (Variant #1)": Has("Watercress Seeds"),
+        "Fizzlybear (Variant #2)": Has("Sunflower Seeds"),
+        "Fizzlybear (Variant #3)": Has("Carrot Seeds"),
     }
 
     flapyak = {
@@ -293,7 +293,7 @@ def get_pinata_requirement_rules(world, options):
         & Has("Daisy Hair Flower"),
         "Flapyak (Variant #1)": Has("Blueberry Bush Seeds"),
         "Flapyak (Variant #2)": Has("Chili Seeds"),
-        "Flapyak (Variant #3)": Has("Watercress Seeds"),
+        "Flapyak (Variant #3)": Has("Watercress Flower"),
     }
 
     fourheads = {
@@ -311,9 +311,9 @@ def get_pinata_requirement_rules(world, options):
         "Fudgehog (Visit)": Has("Holly Bush Seeds") & Has("Thistle Seeds"),
         "Fudgehog (Resident)": Has("Pile of Leaves"),
         "Fudgehog (Romance)": Has("Milk") & Has("Bread"),
-        "Fudgehog (Variant #1)": Has("Chili Seeds"),
-        "Fudgehog (Variant #2)": Has("Bluebell Seeds"),
-        "Fudgehog (Variant #3)": Has("Poison Ivy Seeds"),
+        "Fudgehog (Variant #1)": Has("Bluebell Seeds"),
+        "Fudgehog (Variant #2)": Has("Poison Ivy Seeds"),
+        "Fudgehog (Variant #3)": Has("Chili Seeds"),
     }
 
     galagoogoo = {
@@ -324,9 +324,9 @@ def get_pinata_requirement_rules(world, options):
         & Ownable("Mothdrop")
         & Has("Watchlings"),
         "Galagoogoo (Romance)": Has("Orchid Seeds") & Ownable("Chewnicorn"),
-        "Galagoogoo (Variant #1)": Has("Sunflower Seeds"),
-        "Galagoogoo (Variant #2)": Has("Bread"),
-        "Galagoogoo (Variant #3)": Has("Poison Ivy Seeds"),
+        "Galagoogoo (Variant #1)": Has("Bread"),
+        "Galagoogoo (Variant #2)": Has("Poison Ivy Seeds"),
+        "Galagoogoo (Variant #3)": Has("Sunflower Seeds"),
     }
 
     geckie = {
@@ -344,8 +344,8 @@ def get_pinata_requirement_rules(world, options):
         "Goobaa (Resident)": Has("Fences"),
         "Goobaa (Romance)": Has("Thistle Seeds") & Has("Poison Ivy Seeds"),
         "Goobaa (Variant #1)": Has("Bluebell Seeds"),
-        "Goobaa (Variant #2)": Has("Water Lily Seeds"),
-        "Goobaa (Variant #3)": Has("Tulip Seeds"),
+        "Goobaa (Variant #2)": Has("Tulip Seeds"),
+        "Goobaa (Variant #3)": Has("Water Lily Seeds"),
     }
 
     green_flutterscotch = {
@@ -383,7 +383,7 @@ def get_pinata_requirement_rules(world, options):
         "Horstachio (Romance)": Has("Toffee Apple")
         & Has("Horseradish")
         & Has("Rosette"),
-        "Horstachio (Variant #1)": Has("Watercress Seeds"),
+        "Horstachio (Variant #1)": Has("Watercress Flower"),
         "Horstachio (Variant #2)": Has("Bluebell Seeds"),
         "Horstachio (Variant #3)": Has("Chili Seeds"),
     }
@@ -403,8 +403,8 @@ def get_pinata_requirement_rules(world, options):
         "Jeli (Romance)": Has("Figgy Pudding")
         & Has("Arctic Pinata", 1)
         & Has("Snow Shoes"),
-        "Jeli (Variant #1)": Has("Sunflower Seeds"),
-        "Jeli (Variant #2)": Has("Medicine"),
+        "Jeli (Variant #1)": Has("Medicine"),
+        "Jeli (Variant #2)": Has("Sunflower Seeds"),
         "Jeli (Variant #3)": Has("Muffins"),
     }
 
@@ -425,9 +425,9 @@ def get_pinata_requirement_rules(world, options):
         "Kittyfloss (Visit)": Ownable("Mousemallow") & Has("Milk"),
         "Kittyfloss (Resident)": Ownable("Sparrowmint"),
         "Kittyfloss (Romance)": Ownable("Lemmoning") & Ownable("Candary"),
-        "Kittyfloss (Variant #1)": Has("Water Lily Seeds"),
+        "Kittyfloss (Variant #1)": Has("Medicine"),
         "Kittyfloss (Variant #2)": Has("Bluebell Seeds"),
-        "Kittyfloss (Variant #3)": Has("Medicine"),
+        "Kittyfloss (Variant #3)": Has("Water Lily Flower"),
     }
 
     lackatoad = {
@@ -436,8 +436,8 @@ def get_pinata_requirement_rules(world, options):
         & Has("Toadstool Seeds")
         & Has("Ponds"),
         "Lackatoad (Variant #1)": Has("Bluebell Seeds"),
-        "Lackatoad (Variant #2)": Has("Water Lily Seeds"),
-        "Lackatoad (Variant #3)": Has("Banana Seeds"),
+        "Lackatoad (Variant #2)": Has("Banana Seeds"),
+        "Lackatoad (Variant #3)": Has("Water Lily Seeds"),
     }
 
     lemmoning = {
@@ -468,9 +468,9 @@ def get_pinata_requirement_rules(world, options):
         & Has("Bling Earrings")
         & Has("Palm Seeds")
         & Has("Sand"),
-        "Limeoceros (Variant #1)": Has("Cactus Seeds"),
-        "Limeoceros (Variant #2)": Has("Cheese"),
-        "Limeoceros (Variant #3)": Has("Bluebell Seeds"),
+        "Limeoceros (Variant #1)": Has("Bluebell Seeds"),
+        "Limeoceros (Variant #2)": Has("Cactus Seeds"),
+        "Limeoceros (Variant #3)": Has("Cheese"),
     }
 
     macaraccoon = {
@@ -490,9 +490,9 @@ def get_pinata_requirement_rules(world, options):
         & Ownable("Hoghurt"),
         "Mallowolf (Visit)": Ownable("Mallowolf") & Ownable("Rashberry"),
         "Mallowolf (Romance)": Ownable("Goobaa") & Ownable("Juicygoose"),
-        "Mallowolf (Variant #1)": Has("Blackberry Seeds"),
+        "Mallowolf (Variant #1)": Has("Bluebell Seeds"),
         "Mallowolf (Variant #2)": Has("Water Lily Seeds"),
-        "Mallowolf (Variant #3)": Has("Bluebell Seeds"),
+        "Mallowolf (Variant #3)": Has("Blackberry Seeds"),
     }
 
     moojoo = {
@@ -501,9 +501,9 @@ def get_pinata_requirement_rules(world, options):
         "Moojoo (Romance)": Has("Blackberry Jam")
         & Has("Doenut Stalker")
         & Has("Caterpillars"),
-        "Moojoo (Variant #1)": Has("Buttercup Seeds"),
-        "Moojoo (Variant #2)": Has("Watercress Seeds"),
-        "Moojoo (Variant #3)": Has("Bluebell Seeds"),
+        "Moojoo (Variant #1)": Has("Watercress Flower"),
+        "Moojoo (Variant #2)": Has("Bluebell Seeds"),
+        "Moojoo (Variant #3)": Has("Buttercup Seeds"),
     }
 
     moozipan = {
@@ -513,8 +513,8 @@ def get_pinata_requirement_rules(world, options):
         "Moozipan (Resident)": Has("Gooseberry Fool"),
         "Moozipan (Romance)": Has("Banana Split") & Has("Dandelion Seeds"),
         "Moozipan (Variant #1)": Has("Sandwich"),
-        "Moozipan (Variant #2)": Has("Snapdragon Seeds"),
-        "Moozipan (Variant #3)": Has("Banana Seeds"),
+        "Moozipan (Variant #2)": Has("Banana Seeds"),
+        "Moozipan (Variant #3)": Has("Snapdragon Seeds"),
     }
 
     mothdrop = {
@@ -523,15 +523,15 @@ def get_pinata_requirement_rules(world, options):
         "Mothdrop (Romance)": Has("Hazelnut Seeds"),
         "Mothdrop (Variant #1)": Has("Turnip Seeds"),
         "Mothdrop (Variant #2)": Has("Daisy Seeds"),
-        "Mothdrop (Variant #3)": Has("Watercress Seeds"),
+        "Mothdrop (Variant #3)": Has("Watercress Flower"),
     }
 
     mousemallow = {
         "Mousemallow (Visit)": Has("Turnip Seeds"),
         "Mousemallow (Romance)": Has("Yam Seeds"),
-        "Mousemallow (Variant #1)": Has("Bluebell Seeds"),
+        "Mousemallow (Variant #1)": Has("Cheese"),
         "Mousemallow (Variant #2)": Has("Daisy Seeds"),
-        "Mousemallow (Variant #3)": Has("Cheese"),
+        "Mousemallow (Variant #3)": Has("Bluebell Seeds"),
     }
 
     newtgat = {
@@ -574,9 +574,9 @@ def get_pinata_requirement_rules(world, options):
         "Peckanmix (Romance)": Has("Gem Seeds")
         & Has("Pea Soup")
         & Has("Tiara of Tranquility"),
-        "Peckanmix (Variant #1)": Has("Wool"),
-        "Peckanmix (Variant #2)": Has("Gooseberry Fool"),
-        "Peckanmix (Variant #3)": Has("Pumpkin Seeds"),
+        "Peckanmix (Variant #1)": Has("Gooseberry Fool"),
+        "Peckanmix (Variant #2)": Has("Pumpkin Seeds"),
+        "Peckanmix (Variant #3)": Has("Wool"),
     }
 
     pengum = {
@@ -585,24 +585,24 @@ def get_pinata_requirement_rules(world, options):
         "Pengum (Romance)": Has("Conga's Top Hat")
         & Has("Toff Monocle")
         & Has("Secret Agent Bowtie"),
-        "Pengum (Variant #1)": Has("Poppy Seeds"),
+        "Pengum (Variant #1)": Has("Corn Seeds"),
         "Pengum (Variant #2)": Has("Turnip Seeds"),
-        "Pengum (Variant #3)": Has("Corn Seeds"),
+        "Pengum (Variant #3)": Has("Poppy Seeds"),
     }
 
     pieena = {
         "Pieena (Resident)": Ownable("Pretztail") & Has("Bone"),
         "Pieena (Visit)": CanReachLocation("Pieena (Resident)"),
         "Pieena (Romance)": Ownable("Chocstrich") & Has("Sand"),
-        "Pieena (Variant #1)": Has("Blueberry Bush Seeds"),
-        "Pieena (Variant #2)": Has("Blackberry Seeds"),
-        "Pieena (Variant #3)": Has("Orange Tree Seeds"),
+        "Pieena (Variant #1)": Has("Orange Tree Seeds"),
+        "Pieena (Variant #2)": Has("Blueberry Bush Seeds"),
+        "Pieena (Variant #3)": Has("Blackberry Seeds"),
     }
 
     pigxie = {
         "Pigxie (Resident)": CanReachLocation("Rashberry (Romance)")
         & CanReachLocation("Swanana (Romance)"),
-        "Pigxie (Romance)": Has("Bullrush Seeds") & Has("Oak Seeds") & Has("Tap Shoes"),
+        "Pigxie (Romance)": Has("Bullrush Flower") & Has("Oak Seeds") & Has("Tap Shoes"),
         "Pigxie (Variant #1)": Has("Bluebell Seeds"),
         "Pigxie (Variant #2)": Has("Poppy Seeds"),
         "Pigxie (Variant #3)": Has("Gooseberry Fool"),
@@ -620,7 +620,7 @@ def get_pinata_requirement_rules(world, options):
         "Polollybear (Visit)": CanReachLocation("Polollybear (Resident)"),
         "Polollybear (Romance)": Ownable("Pengum") & Has("Honey"),
         "Polollybear (Variant #1)": Has("Dandelion Seeds"),
-        "Polollybear (Variant #2)": Has("Water Lily Seeds"),
+        "Polollybear (Variant #2)": Has("Water Lily Flower"),
         "Polollybear (Variant #3)": Has("Gooseberry Seeds"),
     }
 
@@ -629,17 +629,17 @@ def get_pinata_requirement_rules(world, options):
         & HasGroup("Seeds")
         & Has("Bart the Tinkerer"),
         "Ponocky (Romance)": Has("Tail Bow") & Has("Hay Bale") & Has("Carrot Cake"),
-        "Ponocky (Variant #1)": Has("Bread"),
-        "Ponocky (Variant #2)": Has("Water Lily Seeds"),
-        "Ponocky (Variant #3)": Has("Bluebell Seeds"),
+        "Ponocky (Variant #1)": Has("Water Lily Flower"),
+        "Ponocky (Variant #2)": Has("Bluebell Seeds"),
+        "Ponocky (Variant #3)": Has("Bread"),
     }
 
     pretztail = {
         "Pretztail (Visit)": Ownable("Tartridge") | Ownable("Bunnycomb"),
         "Pretztail (Romance)": Ownable("Cluckles"),
-        "Pretztail (Variant #1)": Has("Bluebell Seeds"),
-        "Pretztail (Variant #2)": Has("Water Lily Seeds"),
-        "Pretztail (Variant #3)": Has("Gooseberry Fool"),
+        "Pretztail (Variant #1)": Has("Water Lily Flower"),
+        "Pretztail (Variant #2)": Has("Gooseberry Fool"),
+        "Pretztail (Variant #3)": Has("Bluebell Seeds"),
     }
 
     profitamole = {
@@ -650,7 +650,7 @@ def get_pinata_requirement_rules(world, options):
         & Ownable("Whirlm"),
         "Profitamole (Romance)": Has("Bottles' Glasses") & Ownable("Sweetle"),
         "Profitamole (Variant #1)": Has("Water Lily Seeds"),
-        "Profitamole (Variant #2)": Has("Watercress Seeds"),
+        "Profitamole (Variant #2)": Has("Watercress Flower"),
         "Profitamole (Variant #3)": Has("Nightshade Berry Seeds"),
     }
 
@@ -660,9 +660,9 @@ def get_pinata_requirement_rules(world, options):
         "Pudgeon (Romance)": Has("Reporter's Camera")
         & Has("Snapdragon Seeds")
         & Has("Pirate Statue"),
-        "Pudgeon (Variant #1)": Has("Bluebell Seeds"),
+        "Pudgeon (Variant #1)": Has("Gooseberry Seeds"),
         "Pudgeon (Variant #2)": Has("Blackberry Jam"),
-        "Pudgeon (Variant #3)": Has("Gooseberry Seeds"),
+        "Pudgeon (Variant #3)": Has("Bluebell Seeds"),
     }
 
     purple_flutterscotch = {
@@ -675,8 +675,8 @@ def get_pinata_requirement_rules(world, options):
         "Quackberry (Resident)": Has("Bread"),
         "Quackberry (Romance)": Ownable("Custacean"),
         "Quackberry (Variant #1)": Has("Bluebell Seeds"),
-        "Quackberry (Variant #2)": Has("Water Lily Seeds"),
-        "Quackberry (Variant #3)": Has("Bird of Paradise Seeds"),
+        "Quackberry (Variant #2)": Has("Bird of Paradise Seeds"),
+        "Quackberry (Variant #3)": Has("Water Lily Flower"),
     }
 
     raisant = {
@@ -684,7 +684,7 @@ def get_pinata_requirement_rules(world, options):
         "Raisant (Romance)": Has("Sandwich"),
         "Raisant (Variant #1)": Has("Sunflower Seeds"),
         "Raisant (Variant #2)": Has("Blackberry Seeds"),
-        "Raisant (Variant #3)": Has("Water Lily Seeds"),
+        "Raisant (Variant #3)": Has("Water Lily Flower"),
     }
 
     rashberry = {
@@ -692,8 +692,8 @@ def get_pinata_requirement_rules(world, options):
         "Rashberry (Romance)": Has("Pea Soup")
         & Has("Muffins")
         & Has("Bling Nose-Ring"),
-        "Rashberry (Variant #1)": Has("Watercress Seeds"),
-        "Rashberry (Variant #2)": Has("Poppy Seeds"),
+        "Rashberry (Variant #1)": Has("Poppy Seeds"),
+        "Rashberry (Variant #2)": Has("Watercress Seeds"),
         "Rashberry (Variant #3)": Has("Nightshade Berry Seeds"),
     }
 
@@ -707,7 +707,7 @@ def get_pinata_requirement_rules(world, options):
         "Reddhott (Romance)": Has("Chili Seeds")
         & Has("Radish Seeds")
         & Has("Fireweed Seeds"),
-        "Reddhott (Variant #1)": Has("Water Lily Seeds"),
+        "Reddhott (Variant #1)": Has("Water Lily Flower"),
         "Reddhott (Variant #2)": Has("Bluebell Seeds"),
         "Reddhott (Variant #3)": Has("Carrot Cake"),
     }
@@ -715,17 +715,17 @@ def get_pinata_requirement_rules(world, options):
     roario = {
         "Roario (Visit)": GardenerLevel(38) & Ownable("Doenut") & Ownable("Zumbug"),
         "Roario (Romance)": Has("Crown"),
-        "Roario (Variant #1)": Has("Medicine"),
-        "Roario (Variant #2)": Has("Bluebell Seeds"),
+        "Roario (Variant #1)": Has("Bluebell Seeds"),
+        "Roario (Variant #2)": Has("Medicine"),
         "Roario (Variant #3)": Has("Sunflower Seeds"),
     }
 
     robean = {
         "Robean (Resident)": Has("Snow"),
         "Robean (Romance)": Ownable("Bispotti"),
-        "Robean (Variant #1)": Has("Carrot Seeds"),
+        "Robean (Variant #1)": Has("Fireweed Seeds"),
         "Robean (Variant #2)": Has("Gooseberry Fool"),
-        "Robean (Variant #3)": Has("Fireweed Seeds"),
+        "Robean (Variant #3)": Has("Carrot Seeds"),
     }
 
     smorepion = {
@@ -741,8 +741,8 @@ def get_pinata_requirement_rules(world, options):
     salamango = {
         "Salamango (Resident)": Ownable("Newtgat") & Has("Chili Seeds"),
         "Salamango (Romance)": Has("Fireweed Seeds") & Ownable("Reddhott"),
-        "Salamango (Variant #1)": Has("Gooseberry Seeds"),
-        "Salamango (Variant #2)": Has("Banana Seeds"),
+        "Salamango (Variant #1)": Has("Banana Seeds"),
+        "Salamango (Variant #2)": Has("Gooseberry Seeds"),
         "Salamango (Variant #3)": Has("Milk"),
     }
 
@@ -755,8 +755,8 @@ def get_pinata_requirement_rules(world, options):
         & Has("Peanut Butter"),
         "Sarsgorilla (Romance)": Has("Funky Tie") & Has("Bread") & Has("Marmalade"),
         "Sarsgorilla (Variant #1)": Has("Apple Seeds"),
-        "Sarsgorilla (Variant #2)": Has("Pea Soup"),
-        "Sarsgorilla (Variant #3)": Has("Bone"),
+        "Sarsgorilla (Variant #2)": Has("Bone"),
+        "Sarsgorilla (Variant #3)": Has("Pea Soup"),
     }
 
     shellybean = {
@@ -764,9 +764,9 @@ def get_pinata_requirement_rules(world, options):
         "Shellybean (Resident)": Has("Blackberry Seeds") & Has("Radish Seeds"),
         "Shellybean (Visit)": Ownable("Shellybean") & Has("Thistle Seeds"),
         "Shellybean (Romance)": Has("Garlic Butter"),
-        "Shellybean (Variant #1)": Has("Bluebell Seeds"),
-        "Shellybean (Variant #2)": Has("Gooseberry Seeds"),
-        "Shellybean (Variant #3)": Has("Corn Seeds"),
+        "Shellybean (Variant #1)": Has("Gooseberry Seeds"),
+        "Shellybean (Variant #2)": Has("Corn Seeds"),
+        "Shellybean (Variant #3)": Has("Bluebell Seeds"),
     }
 
     sherbat = {
@@ -774,9 +774,9 @@ def get_pinata_requirement_rules(world, options):
         "Sherbat (Resident)": Has("Garlic Seeds"),
         "Sherbat (Visit)": Ownable("Sherbat") & Ownable("Mothdrop"),
         "Sherbat (Romance)": Has("Tulip Seeds"),
-        "Sherbat (Variant #1)": Has("Bluebell Seeds"),
+        "Sherbat (Variant #1)": Has("Chili Seeds"),
         "Sherbat (Variant #2)": Has("Sunflower Seeds"),
-        "Sherbat (Variant #3)": Has("Chili Seeds"),
+        "Sherbat (Variant #3)": Has("Bluebell Seeds"),
     }
 
     smelba = {
@@ -793,16 +793,16 @@ def get_pinata_requirement_rules(world, options):
         "Sparrowmint (Visit)": Ownable("Whirlm"),
         "Sparrowmint (Romance)": Has("Bluebell Seeds"),
         "Sparrowmint (Variant #1)": Has("Thistle Seeds"),
-        "Sparrowmint (Variant #2)": Has("Water Lily Seeds"),
-        "Sparrowmint (Variant #3)": Has("Watercress Seeds"),
+        "Sparrowmint (Variant #2)": Has("Water Lily Flower"),
+        "Sparrowmint (Variant #3)": Has("Watercress Flower"),
     }
 
     squazzil = {
         "Squazzil (Visit)": Has("Hazelnut Seeds"),
         "Squazzil (Romance)": Has("Sunflower Seeds"),
         "Squazzil (Variant #1)": Has("Water Lily Seeds"),
-        "Squazzil (Variant #2)": Has("Snapdragon Seeds"),
-        "Squazzil (Variant #3)": Has("Watercress Seeds"),
+        "Squazzil (Variant #2)": Has("Watercress Seeds"),
+        "Squazzil (Variant #3)": Has("Snapdragon Seeds"),
     }
 
     swanana = {
@@ -825,17 +825,17 @@ def get_pinata_requirement_rules(world, options):
     sweetooth = {
         "Sweetooth (Visit)": Has("Ponds") & Has("Fir Seeds"),
         "Sweetooth (Resident)": Has("Water Lily Seeds"),
-        "Sweetooth (Romance)": Has("Bullrush Seeds"),
-        "Sweetooth (Variant #1)": Has("Bluebell Seeds"),
+        "Sweetooth (Romance)": Has("Bullrush Flower"),
+        "Sweetooth (Variant #1)": Has("Medicine"),
         "Sweetooth (Variant #2)": Has("Sunflower Seeds"),
-        "Sweetooth (Variant #3)": Has("Medicine"),
+        "Sweetooth (Variant #3)": Has("Bluebell Seeds"),
     }
 
     syrupent = {
         "Syrupent (Visit)": Ownable("Mousemallow"),
         "Syrupent (Romance)": Ownable("Robean"),
-        "Syrupent (Variant #1)": Has("Buttercup Seeds"),
-        "Syrupent (Variant #2)": Has("Bluebell Seeds"),
+        "Syrupent (Variant #1)": Has("Bluebell Seeds"),
+        "Syrupent (Variant #2)": Has("Buttercup Seeds"),
         "Syrupent (Variant #3)": Has("Medicine"),
     }
 
@@ -860,9 +860,9 @@ def get_pinata_requirement_rules(world, options):
         "Tigermisu (Romance)": Ownable("Camello")
         & Ownable("Peckanmix")
         & Has("Sabreman Helmet"),
-        "Tigermisu (Variant #1)": Has("Water Lily Seeds"),
-        "Tigermisu (Variant #2)": Has("Banana Split"),
-        "Tigermisu (Variant #3)": Has("Horseradish"),
+        "Tigermisu (Variant #1)": Has("Banana Split"),
+        "Tigermisu (Variant #2)": Has("Horseradish"),
+        "Tigermisu (Variant #3)": Has("Water Lily Flower"),
     }
 
     twingersnap = {
@@ -870,21 +870,21 @@ def get_pinata_requirement_rules(world, options):
         & CanReachLocation("Syrupent (Romance)"),
         "Twingersnap (Romance)": Ownable("Squazzil") & Ownable("Tartridge"),
         "Twingersnap (Variant #1)": Has("Snapdragon Seeds"),
-        "Twingersnap (Variant #2)": Has("Medicine"),
-        "Twingersnap (Variant #3)": Has("Venus Pinata Trap Seeds"),
+        "Twingersnap (Variant #2)": Has("Venus Pinata Trap Seeds"),
+        "Twingersnap (Variant #3)": Has("Medicine"),
     }
 
     vulchurro = {
         "Vulchurro (Visit)": GardenerLevel(12),
         "Vulchurro (Resident)": Has("Sand") & Has("Bone") & Ownable("Crowla"),
         "Vulchurro (Romance)": Has("Jelly") & Has("Cactus Seeds"),
-        "Vulchurro (Variant #1)": Has("Bluebell Seeds"),
-        "Vulchurro (Variant #2)": Has("Pea Seeds"),
-        "Vulchurro (Variant #3)": Has("Water Lily Seeds"),
+        "Vulchurro (Variant #1)": Has("Water Lily Flower"),
+        "Vulchurro (Variant #2)": Has("Bluebell Seeds"),
+        "Vulchurro (Variant #3)": Has("Pea Seeds"),
     }
 
     walrusk = {
-        "Walrusk (Visit)": Has("Snow") & Has("Ponds") & Has("Bullrush Seeds"),
+        "Walrusk (Visit)": Has("Snow") & Has("Ponds") & Has("Bullrush Flower"),
         "Walrusk (Resident)": Ownable("Custacean"),
         "Walrusk (Romance)": Has("Radish Seeds")
         & Has("Watercress Seeds")
@@ -917,8 +917,8 @@ def get_pinata_requirement_rules(world, options):
         & Has("Orchid Seeds")
         & Has("Blackberry Jam"),
         "Zumbug (Variant #1)": Has("Bluebell Seeds"),
-        "Zumbug (Variant #2)": Has("Water Lily Seeds"),
-        "Zumbug (Variant #3)": Has("Carrot Cake"),
+        "Zumbug (Variant #2)": Has("Carrot Cake"),
+        "Zumbug (Variant #3)": Has("Water Lily Seeds"),
     }
 
     species_rulesets = (
