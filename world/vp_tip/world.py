@@ -1,4 +1,3 @@
-import json
 from pathlib import Path
 
 from .logic.events.event_master_romancer import create_master_romancer_events
@@ -13,6 +12,7 @@ from .logic.rules import apply_rules
 from worlds.AutoWorld import World
 from BaseClasses import Region
 from .options import TIPOptions
+from .patch import TiPPatch
 from .items import (
     TIPItem,
     all_items,
@@ -158,16 +158,15 @@ class TIPWorld(World):
 
     def generate_output(self, output_directory: str) -> None:
         """Generate the player-specific VivaAP launcher patch (.aptip) file."""
-        patch = {
-            "version": 1,
-            "seed": self.multiworld.seed_name,
-            "slot": self.multiworld.get_player_name(self.player),
-        }
-
-        filename = self.multiworld.get_out_file_name_base(self.player) + ".aptip"
-        output_path = Path(output_directory) / filename
-
-        output_path.write_text(
-            json.dumps(patch, indent=2) + "\n",
-            encoding="utf-8",
+        # Hosts without TiP use the standard filename to associate the slot.
+        filename = (
+            self.multiworld.get_out_file_name_base(self.player)
+            + TiPPatch.patch_file_ending
         )
+        output_path = Path(output_directory) / filename
+        TiPPatch(
+            str(output_path),
+            player=self.player,
+            player_name=self.multiworld.get_player_name(self.player),
+            seed=self.multiworld.seed_name,
+        ).write()

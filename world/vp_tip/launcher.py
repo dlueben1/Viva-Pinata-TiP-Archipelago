@@ -5,10 +5,14 @@ import json
 import os
 import re
 import subprocess
+import zipfile
+import zlib
+from dataclasses import dataclass
 from pathlib import Path, PureWindowsPath
 from tempfile import NamedTemporaryFile
 from urllib.parse import urlsplit
 
+from .patch import TiPPatch
 from Utils import messagebox, open_filename, user_path
 from kvui import (
     ThemedApp,
@@ -21,8 +25,45 @@ from kivy.uix.label import Label
 from kivy.uix.textinput import TextInput
 
 
-def read_patch(path) -> tuple[str, str]:
-    data = json.loads(Path(path).read_bytes())
+@dataclass(frozen=True)
+class LauncherPatch:
+    seed: str
+    slot: str
+    server: str | None = None
+    port: str | None = None
+
+
+def read_patch(path) -> LauncherPatch:
+    """Read session identity and optional connection defaults from either format."""
+    manifest = None
+    with Path(path).open("rb") as source:
+        if zipfile.is_zipfile(source):
+            try:
+                with zipfile.ZipFile(source) as container:
+                    manifest = json.loads(container.read("archipelago.json"))
+                    data = json.loads(container.read("session.json"))
+            except (
+                KeyError, zipfile.BadZipFile, RuntimeError, NotImplementedError, zlib.error
+            ) as exc:
+                raise ValueError(
+                    "The .aptip container is damaged or missing its manifest/session."
+                ) from exc
+            if not isinstance(manifest, dict):
+                raise ValueError("The patch must contain a valid Archipelago manifest.")
+            compatible = manifest.get("compatible_version")
+            if (
+                manifest.get("game") != TiPPatch.game
+                or manifest.get("patch_file_ending") != TiPPatch.patch_file_ending
+                or manifest.get("procedure") != "custom"
+                or type(compatible) is not int
+                or not 0 <= compatible <= TiPPatch.version
+                or type(manifest.get("player")) is not int
+                or manifest["player"] < 1
+            ):
+                raise ValueError("Select a compatible TiP .aptip container.")
+        else:
+            source.seek(0)
+            data = json.load(source)
     fields = (
         {key.lower(): value for key, value in data.items()}
         if isinstance(data, dict)
@@ -41,7 +82,26 @@ def read_patch(path) -> tuple[str, str]:
         )  # Reject unpaired surrogates before displaying or launching.
         return value
 
-    return validate_field("seed", seed), validate_field("slot", slot)
+    seed, slot = validate_field("seed", seed), validate_field("slot", slot)
+    server = port = None
+    if manifest is not None:
+        if manifest.get("player_name") != slot:
+            raise ValueError("The manifest player name does not match the session slot.")
+        address = manifest.get("server")
+        if address:
+            if not isinstance(address, str):
+                raise ValueError("The manifest server address must be text.")
+            parsed = urlsplit(address if "://" in address else "ws://" + address)
+            server = parsed.hostname or ""
+            if ":" in server:
+                server = f"[{server}]"
+            if "://" in address:
+                server = f"{parsed.scheme}://{server}"
+            if parsed.port is not None:
+                port = str(parsed.port)
+            if not valid_connection(server, port if port is not None else "38281"):
+                raise ValueError("The manifest contains an invalid server address.")
+    return LauncherPatch(seed, slot, server, port)
 
 
 def valid_connection(server, port):
@@ -101,7 +161,7 @@ def is_game(path):
 
 class TiPLauncher(ThemedApp):
     title = "TiP Archipelago Launcher"
-    patch: tuple[str, str] | None = None
+    patch: LauncherPatch | None = None
 
     def build(self):
         self.data_root = Path(user_path("VivaAP")).resolve()
@@ -154,6 +214,10 @@ class TiPLauncher(ThemedApp):
             form.add_widget(row)
             return path
 
+        self.patch_path = picker("Patch file (.aptip)", self.browse_patch)
+        self.details = caption(form, "No patch selected")
+        self.details.shorten = True
+        self.game_path = picker("ReTiP executable", self.browse_game)
         connection = BoxLayout(spacing=dp(8), size_hint_y=None, height=dp(59))
         server_column = BoxLayout(orientation="vertical")
         port_column = BoxLayout(orientation="vertical", size_hint_x=None, width=dp(98))
@@ -163,10 +227,6 @@ class TiPLauncher(ThemedApp):
         connection.add_widget(port_column)
         form.add_widget(connection)
         self.password = field(form, "Password (optional)", password=True)
-        self.patch_path = picker("Patch file (.aptip)", self.browse_patch)
-        self.details = caption(form, "No patch selected")
-        self.details.shorten = True
-        self.game_path = picker("ReTiP executable", self.browse_game)
         try:
             for line in self.ini.read_text(encoding="utf-8-sig").splitlines():
                 key, _, path = line.partition("=")
@@ -206,7 +266,12 @@ class TiPLauncher(ThemedApp):
         try:
             self.patch = read_patch(path)
             self.patch_path.text = path
-            self.details.text = f"Seed: {self.patch[0]}    |    Slot: {self.patch[1]}"
+            self.details.text = f"Seed: {self.patch.seed}    |    Slot: {self.patch.slot}"
+            # Connection information is only a default at selection time.
+            if self.patch.server is not None:
+                self.server.text = self.patch.server
+            if self.patch.port is not None:
+                self.port.text = self.patch.port
         except (OSError, ValueError, RecursionError) as exc:
             self.patch = None
             self.patch_path.text = ""
@@ -249,7 +314,7 @@ class TiPLauncher(ThemedApp):
                 error=True,
             )
             return
-        seed, slot = patch
+        seed, slot = patch.seed, patch.slot
         exe = Path(self.game_path.text)
         try:
             directory = session_directory(self.data_root, seed, slot)
