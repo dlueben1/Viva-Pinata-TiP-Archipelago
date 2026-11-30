@@ -42,7 +42,7 @@ from rule_builder.cached_world import CachedRuleBuilderWorld
 from rule_builder.rules import Has, Rule
 from worlds.vp_tip import data
 from worlds.vp_tip.items import TIPItem, all_items
-from worlds.vp_tip.locations import award_locations, award_location_names, plant_seed_names
+from worlds.vp_tip.locations import award_locations, award_location_names, plant_award_locations, plant_seed_names
 from worlds.vp_tip.logic.events.event_fertilizer import FERTILIZERS, compatible_fertilizer
 from worlds.vp_tip.logic.events.event_xp import MODELED_XP_TOTAL, xp_coverage
 from worlds.vp_tip.logic.xp import XP, GardenerLevel, collected_xp, xp_for_level
@@ -114,14 +114,23 @@ class XPIntegration(unittest.TestCase):
             self.assertIsNone(location.item.code)
             self.assertTrue(location.locked)
             self.assertFalse(location.show_in_spoiler)
-        self.assertEqual(len(self.world.multiworld.itempool), 723 + 19)
+        self.assertEqual(len(self.world.multiworld.itempool), 837 + 19)
         self.assertFalse(any(i.name.endswith(" XP") for i in self.world.multiworld.itempool))
 
     def test_network_location_ids_unchanged(self):
         # Snapshot of the original location generator, before XP integration.
-        digest = hashlib.sha256(json.dumps(sorted(award_locations.items())).encode()).hexdigest()
-        self.assertEqual(len(award_locations), 723)
+        animal_locations = {name: code for name, code in award_locations.items()
+                            if name not in plant_award_locations}
+        digest = hashlib.sha256(json.dumps(sorted(animal_locations.items())).encode()).hexdigest()
+        self.assertEqual(len(animal_locations), 723)
         self.assertEqual(digest, "cf1bd48a7bb7a2b1672ada8a76baf591573e799b119fb6f1d10fcf7e5f86b1d2")
+        # Snapshot the 114 additional plant checks, including their network IDs.
+        plant_locations = {name: award_locations[name] for name in plant_award_locations}
+        plant_digest = hashlib.sha256(json.dumps(sorted(plant_locations.items())).encode()).hexdigest()
+        self.assertEqual(len(plant_locations), 114)
+        self.assertEqual(plant_digest, "1b9d0f51b1cf4b6c96c2c685bf921210b605e31834e12a2d716a60622abb5fca")
+        self.assertEqual(len(award_locations), 837)
+        self.assertEqual(len(set(award_locations.values())), 837)
         item_digest = hashlib.sha256(json.dumps(sorted(
             (name, row.code, int(row.classification)) for name, row in all_items.items()
         )).encode()).hexdigest()

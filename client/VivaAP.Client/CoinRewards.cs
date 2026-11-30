@@ -138,7 +138,11 @@ internal static class CoinRewards
             lock (Gate)
             {
                 if (ReferenceEquals(connection, cancelSource))
+                {
                     ready = false;
+                    // Unpublish under Gate before disposal so Start/Disconnect cannot cancel it.
+                    connection = null;
+                }
             }
             cancelSource.Dispose();
         }
