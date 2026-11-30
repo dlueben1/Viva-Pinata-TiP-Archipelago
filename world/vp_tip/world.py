@@ -40,6 +40,11 @@ class TIPWorld(World):
     options: TIPOptions
 
     item_name_groups = item_groups
+    location_name_groups = {
+        "Master Romancer Awards": {
+            name for name in award_locations if name.endswith(" (Master Romancer)")
+        }
+    }
 
     # All Locations and Items (whether used or not)
     location_name_to_id = all_locations
@@ -92,7 +97,9 @@ class TIPWorld(World):
         """Apply the many logic rules to the randomizer"""
         apply_rules(self, self.options)
         goal = self.options.goals.value.get("reach_gardener_level", 0)
-        self.multiworld.completion_condition[self.player] = GardenerLevel(goal or 1).resolve(self)
+        self.multiworld.completion_condition[self.player] = GardenerLevel(
+            goal or 1
+        ).resolve(self)
 
     # region Items
 
@@ -139,7 +146,11 @@ class TIPWorld(World):
     # endregion
 
     def fill_slot_data(self) -> dict:
-        return {"reach_gardener_level": self.options.goals.value.get("reach_gardener_level", 0)}
+        return {
+            "reach_gardener_level": self.options.goals.value.get(
+                "reach_gardener_level", 0
+            )
+        }
 
     def generate_output(self, output_directory: str) -> None:
         """Generate the player-specific VivaAP launcher patch (.aptip) file."""
