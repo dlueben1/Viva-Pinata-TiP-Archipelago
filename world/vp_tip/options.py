@@ -84,13 +84,15 @@ class Goals(OptionDict):
 
 
 class TIPExcludeLocations(ExcludeLocations):
-    """Friendly Default Settings for people who aren't familiar with VP/AP"""
+    """Recommended: Disable Master Romancer Awards for people who aren't familiar with VP/AP"""
 
     default = ["Master Romancer Awards"]
 
 
 class TIPProgressionBalancing(ProgressionBalancing):
-    """Controls how aggressively progression is moved earlier."""
+    """Recommended: Using a larger value for progression balancing makes progression easier during the Alpha Development of Viva Pinata TiP AP.
+
+    The default during Alpha Development is 70."""
 
     # Until logic is kinder/fully balanced, use a conservative default value for progression balancing.
     default = 70

@@ -136,7 +136,11 @@ class TIPWorld(World):
                 f"{len(items)} items, {len(locations)} locations."
             )
 
-        # Fill remaining locations with coins
+        # Fill 10% of remaining locations with useful coin rewards
+        remaining = len(locations) - len(items)
+        items.extend(self.create_item("500 Coins") for _ in range(remaining // 10))
+
+        # Fill remaining locations with ordinary filler
         while len(items) < len(locations):
             items.append(self.create_filler())
 
