@@ -191,7 +191,8 @@ copy /Y "$(ProjectDir)..\VivaAP\mod.toml" "$(VivaApModRoot)\mod.toml" || exit /b
 
 copy /Y "$(TargetPath)" "$(VivaApModRoot)\plugins\VivaAP.Bridge.dll" || exit /b 1
 
-echo [VivaAP] Native bridge deployed successfully to $(VivaApModRoot).</Command>
+echo [VivaAP] Native bridge deployed successfully to $(VivaApModRoot).
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$(ProjectDir)..\Package-VivaAP.ps1" -ModRoot "$(VivaApModRoot)" || exit /b 1</Command>
     </PostBuildEvent>
   </ItemDefinitionGroup>
   <ItemGroup>

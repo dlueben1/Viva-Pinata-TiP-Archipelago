@@ -102,3 +102,5 @@ class TIPProgressionBalancing(ProgressionBalancing):
 @dataclass
 class TIPOptions(PerGameCommonOptions):
     goals: Goals
+    exclude_locations: TIPExcludeLocations
+    progression_balancing: TIPProgressionBalancing
