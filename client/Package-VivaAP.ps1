@@ -29,6 +29,19 @@ $requiredFiles = @(
     "managed\nethost.dll"
 )
 
+$runtimeVersion = (Get-Content -LiteralPath (Join-Path $PSScriptRoot "dotnet-runtime.json") -Raw | ConvertFrom-Json).version
+$requiredFiles += @(
+    "managed\dotnet\dotnet.exe",
+    "managed\dotnet\LICENSE.txt",
+    "managed\dotnet\ThirdPartyNotices.txt",
+    "managed\dotnet\host\fxr\$runtimeVersion\hostfxr.dll",
+    "managed\dotnet\shared\Microsoft.NETCore.App\$runtimeVersion\coreclr.dll",
+    "managed\dotnet\shared\Microsoft.NETCore.App\$runtimeVersion\clrjit.dll",
+    "managed\dotnet\shared\Microsoft.NETCore.App\$runtimeVersion\hostpolicy.dll",
+    "managed\dotnet\shared\Microsoft.NETCore.App\$runtimeVersion\System.Private.CoreLib.dll",
+    "managed\dotnet\shared\Microsoft.NETCore.App\$runtimeVersion\Microsoft.NETCore.App.deps.json"
+)
+
 foreach ($file in $requiredFiles) {
     if (-not (Test-Path -LiteralPath (Join-Path $ModRoot $file) -PathType Leaf)) {
         throw "Missing required mod file: $file"

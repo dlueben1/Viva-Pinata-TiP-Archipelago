@@ -13,8 +13,10 @@
 //   (mods\VivaAP\plugins\..), never from the process working directory.
 //   Everything is wide-char so paths with spaces are safe.
 // - nethost is not link-time dependent: a deployed copy of nethost.dll next
-//   to the managed assemblies is loaded by absolute path, and its official
-//   get_hostfxr_path probing locates hostfxr in the global .NET install.
+//   to the managed assemblies is loaded by absolute path. The runtime is the
+//   private, framework-dependent copy in <modRoot>\managed\dotnet; it is
+//   passed as dotnet_root to both get_hostfxr_path and hostfxr, and there is
+//   deliberately no fallback to a global .NET install.
 // - The host context is intentionally never closed: once hostpolicy/CoreCLR
 //   is loaded there is no supported way to unload it, and closing the
 //   context while managed code could still run is unsafe. Leaking the one
@@ -111,6 +113,17 @@ namespace
         return fs::is_regular_file(path, ec);
     }
 
+    bool PathIsUnder(const fs::path& path, const fs::path& root)
+    {
+        std::error_code ec;
+        const auto canonicalPath = fs::weakly_canonical(path, ec);
+        if (ec) { return false; }
+        const auto canonicalRoot = fs::weakly_canonical(root, ec);
+        if (ec) { return false; }
+        const auto rel = canonicalPath.lexically_relative(canonicalRoot);
+        return !rel.empty() && *rel.begin() != L"..";
+    }
+
     // Directory containing the loaded VivaAP.Bridge.dll.
     fs::path GetBridgeModuleDirectory()
     {
@@ -162,6 +175,19 @@ bool TryStartManagedRuntime(const RexFabricApi* api, RexFabricMod* mod)
         const auto nethostPath = managedDirectory / L"nethost.dll";
         const auto runtimeConfigPath = managedDirectory / L"VivaAP.Client.runtimeconfig.json";
         const auto assemblyPath = managedDirectory / L"VivaAP.Client.dll";
+        const auto dotnetRoot = managedDirectory / L"dotnet";
+        const auto dotnetRootString = dotnetRoot.native();
+
+        std::error_code dotnetEc;
+        if (!fs::is_directory(dotnetRoot / L"host" / L"fxr", dotnetEc) ||
+            !fs::is_directory(dotnetRoot / L"shared" / L"Microsoft.NETCore.App", dotnetEc))
+        {
+            Log(api, mod, REXFABRIC_LOG_ERROR,
+                "VivaAP: bundled .NET runtime missing or incomplete at " +
+                WideToUtf8(dotnetRootString) +
+                " (reinstall the mod; no global .NET fallback is used)");
+            return false;
+        }
 
         if (!FileExists(runtimeConfigPath))
         {
@@ -210,20 +236,31 @@ bool TryStartManagedRuntime(const RexFabricApi* api, RexFabricMod* mod)
 
         std::wstring hostfxrPath(4096, L'\0');
         size_t hostfxrPathSize = hostfxrPath.size();
+        get_hostfxr_parameters fxrParameters{};
+        fxrParameters.size = sizeof(get_hostfxr_parameters);
+        fxrParameters.dotnet_root = dotnetRootString.c_str();
         const int probeResult = getHostfxrPath(
-            hostfxrPath.data(), &hostfxrPathSize, nullptr);
+            hostfxrPath.data(), &hostfxrPathSize, &fxrParameters);
         if (probeResult != 0)
         {
             Log(api, mod, REXFABRIC_LOG_ERROR,
-                Format("VivaAP: get_hostfxr_path found no .NET runtime "
-                       "(hr=0x%08X). Install the .NET 10 x64 runtime or set "
-                       "DOTNET_ROOT.",
+                Format("VivaAP: hostfxr not found in bundled runtime %s "
+                       "(hr=0x%08X)",
+                       WideToUtf8(dotnetRootString).c_str(),
                        static_cast<unsigned>(static_cast<uint32_t>(probeResult))));
             return false;
         }
         hostfxrPath.resize(hostfxrPathSize > 0 ? hostfxrPathSize - 1 : 0);
 
-        Log(api, mod, REXFABRIC_LOG_DEBUG,
+        if (!PathIsUnder(fs::path(hostfxrPath), dotnetRoot))
+        {
+            Log(api, mod, REXFABRIC_LOG_ERROR,
+                "VivaAP: refusing hostfxr outside the bundled runtime: " +
+                WideToUtf8(hostfxrPath));
+            return false;
+        }
+
+        Log(api, mod, REXFABRIC_LOG_INFO,
             "VivaAP: hostfxr located at " + WideToUtf8(hostfxrPath));
 
         // Stage 2: load hostfxr and initialize the hosting components from
@@ -255,8 +292,12 @@ bool TryStartManagedRuntime(const RexFabricApi* api, RexFabricMod* mod)
         }
 
         hostfxr_handle hostContext = nullptr;
+        hostfxr_initialize_parameters initParameters{};
+        initParameters.size = sizeof(hostfxr_initialize_parameters);
+        initParameters.host_path = nethostPath.c_str();
+        initParameters.dotnet_root = dotnetRootString.c_str();
         int32_t hr = initializeForRuntimeConfig(
-            runtimeConfigPath.c_str(), nullptr, &hostContext);
+            runtimeConfigPath.c_str(), &initParameters, &hostContext);
         /// 0x0 Success, 0x1 Success_HostAlreadyInitialized,
         /// 0x2 Success_DifferentRuntimeProperties are all usable.
         if (hr < 0 || !hostContext)
@@ -300,6 +341,40 @@ bool TryStartManagedRuntime(const RexFabricApi* api, RexFabricMod* mod)
         const auto loadAssemblyAndGetFunctionPointer =
             reinterpret_cast<load_assembly_and_get_function_pointer_fn>(
                 loaderDelegate);
+
+        // CoreCLR is loaded now; confirm it and the framework came from the bundle.
+        {
+            const auto getProperty =
+                reinterpret_cast<hostfxr_get_runtime_property_value_fn>(
+                    GetProcAddress(hostfxr, "hostfxr_get_runtime_property_value"));
+            const char_t* fxDeps = nullptr;
+            if (getProperty &&
+                getProperty(hostContext, L"FX_DEPS_FILE", &fxDeps) == 0 && fxDeps)
+            {
+                const fs::path depsPath(fxDeps);
+                Log(api, mod, REXFABRIC_LOG_INFO,
+                    "VivaAP: runtime version " +
+                    WideToUtf8(depsPath.parent_path().filename().native()) +
+                    " (framework " + WideToUtf8(depsPath.native()) + ")");
+            }
+
+            std::wstring coreClrPath(32768, L'\0');
+            const HMODULE coreClr = GetModuleHandleW(L"coreclr.dll");
+            const DWORD length = coreClr
+                ? GetModuleFileNameW(coreClr, coreClrPath.data(),
+                                     static_cast<DWORD>(coreClrPath.size()))
+                : 0;
+            coreClrPath.resize(length < coreClrPath.size() ? length : 0);
+            Log(api, mod, REXFABRIC_LOG_INFO,
+                "VivaAP: coreclr loaded from " +
+                (coreClrPath.empty() ? std::string("<unknown>") : WideToUtf8(coreClrPath)));
+            if (coreClrPath.empty() || !PathIsUnder(fs::path(coreClrPath), dotnetRoot))
+            {
+                Log(api, mod, REXFABRIC_LOG_ERROR,
+                    "VivaAP: CoreCLR was not loaded from the bundled runtime; aborting");
+                return false;
+            }
+        }
 
         void* entryPointer = nullptr;
         hr = loadAssemblyAndGetFunctionPointer(

@@ -89,6 +89,9 @@
       DestinationFolder="$(VivaApModRoot)\managed"
       SkipUnchangedFiles="true"
     />
+    <Exec
+      Command="powershell.exe -NoProfile -ExecutionPolicy Bypass -File &quot;$(MSBuildThisFileDirectory)..\Install-DotNetRuntime.ps1&quot; -Destination &quot;$(VivaApModRoot)\managed\dotnet&quot;"
+    />
     <Message
       Importance="high"
       Text="[VivaAP] Managed hosting files deployed to $(VivaApModRoot)\managed"

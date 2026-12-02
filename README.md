@@ -13,7 +13,7 @@
 >
 > It is also only tested on **Windows**. Your mileage may vary on Steam Deck / Linux but it's not the official release platform, and not going to be supported by me until the mod is stable.
 
-1. **Prerequisites**: Archipelago Launcher **v0.6.7**+, ReTiP **v1.15.0**+, and the **.NET 10 x64 runtime** installed on Windows.
+1. **Prerequisites**: Archipelago Launcher **v0.6.7**+ and ReTiP **v1.15.0**+. No separate .NET install is needed; the mod bundles its own private .NET 10 runtime.
 2. **Installing ReTiP**: Follow the instructions on the [ReTiP repo](https://github.com/SolarCookies/TiP-Recomp#how-to-install) to set up your game.
 3. **Install the Client Mod**
    - On the [latest release](https://github.com/dlueben1/Viva-Pinata-TiP-Archipelago/releases/latest) page, download `viva-client-mod-X.Y.Z.zip` file found at the bottom, where `X.Y.Z` is the version number of the mod.

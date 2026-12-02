@@ -7,6 +7,9 @@
 # Generated client package
 /dist/
 
+# Cached .NET runtime download
+/client/.runtime-cache/
+
 # Local Agent tooling - not sharing because of sensitive information
 AGENTS.md
 .github/copilot-instructions.md
