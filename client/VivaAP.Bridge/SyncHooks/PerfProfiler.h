@@ -108,6 +108,9 @@ struct Section {
     Timer total, original, seedMatch, findPending, membership, publisher, findRecord;
     MapStats mapStats;
     uint32_t map = 0, virtualQuery = 0, visited = 0, attempts = 0, label = 0;
+    // SeedQueuesMatch scan shape: row locality and how the tag reads were grouped.
+    uint32_t seedScans = 0, seedOcc = 0, seedUnique = 0, seedClusters = 0, seedSplits = 0, seedSingles = 0;
+    uint32_t seedPages = 0, gap256 = 0, gap4k = 0, gap16k = 0, gapFar = 0, seedSpanMax = 0;
     bool active = false, marked = false;
     explicit Section(const char* n) noexcept : name(n) {}
     void Reset() noexcept { *this = Section(name); }
@@ -133,7 +136,7 @@ public:
     }
     const char* c_str() const noexcept { return buf_; }
 private:
-    char buf_[1280]{};
+    char buf_[2048]{};
     size_t len_ = 0;
 };
 
@@ -168,6 +171,10 @@ inline void Print(const Section& s) noexcept {
         line.Add("findRecord", s.findRecord);
         line.Add(" | map=%u virtualQuery=%u pendingVisited=%u publishAttempts=%u",
                  s.map, s.virtualQuery, s.visited, s.attempts);
+        if (s.seedScans)
+            line.Add(" | seed[scans=%u occ=%u unique=%u clusters=%u splits=%u singles=%u pages=%u gaps<=256B:%u <=4K:%u <=16K:%u >16K:%u maxSpan=%.0fKB]",
+                     s.seedScans, s.seedOcc, s.seedUnique, s.seedClusters, s.seedSplits, s.seedSingles, s.seedPages,
+                     s.gap256, s.gap4k, s.gap16k, s.gapFar, static_cast<double>(s.seedSpanMax) / 1024.0);
         AppendMap(line, s.mapStats);
         vivaap::Log(REXFABRIC_LOG_INFO, line.c_str());
     } catch (...) {}
@@ -252,6 +259,23 @@ private:
 
 inline void Inc(uint32_t Section::* counter) noexcept {
     if (kEnabled && cur) ++(cur->*counter);
+}
+
+// Records the address distribution of the sorted, unique pending-row pointers of one scan.
+inline void NoteSeedRows(const uint32_t* unique, size_t count, size_t occurrences) noexcept {
+    if (!kEnabled || !cur) return;
+    Section& s = *cur;
+    ++s.seedScans;
+    s.seedOcc += static_cast<uint32_t>(occurrences);
+    s.seedUnique += static_cast<uint32_t>(count);
+    uint32_t previousPage = ~0u;
+    for (size_t i = 0; i < count; ++i) {
+        if ((unique[i] >> 12) != previousPage) { ++s.seedPages; previousPage = unique[i] >> 12; }
+        if (!i) continue;
+        const uint32_t gap = unique[i] - unique[i - 1];
+        ++(gap <= 0x100 ? s.gap256 : gap <= 0x1000 ? s.gap4k : gap <= 0x4000 ? s.gap16k : s.gapFar);
+    }
+    if (count > 1 && unique[count - 1] - unique[0] > s.seedSpanMax) s.seedSpanMax = unique[count - 1] - unique[0];
 }
 
 } // namespace vivaap::perf

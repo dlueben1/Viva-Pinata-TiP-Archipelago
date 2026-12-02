@@ -4,6 +4,7 @@
 #include "PerfProfiler.h"
 
 #include <Windows.h>
+#include <algorithm>
 #include <array>
 #include <atomic>
 #include <cstddef>
@@ -11,6 +12,7 @@
 #include <cstring>
 #include <intrin.h>
 #include <mutex>
+#include <vector>
 
 namespace {
 // RETAIL guest addresses. Do not use with another recomp/runtime until revalidated.
@@ -123,9 +125,8 @@ bool Read(uint32_t base, uint32_t offset, uint32_t& value) {
 }
 
 struct List { uint32_t begin{}, end{}; const uint8_t* rows{}; };
-bool ReadList(uint32_t address, uint32_t stride, List& list) {
-    const auto* header = Map(address, 0x14);
-    if (!header || Half(header + 0xc) != stride) return false;
+bool ListFromHeader(const uint8_t* header, uint32_t stride, List& list) {
+    if (Half(header + 0xc) != stride) return false;
     list.begin = Word(header);
     list.end = Word(header, 4);
     const uint32_t count = Half(header + 0x10);
@@ -133,6 +134,10 @@ bool ReadList(uint32_t address, uint32_t stride, List& list) {
         return false;
     list.rows = count ? Map(list.begin, count * stride) : nullptr;
     return count == 0 || list.rows != nullptr;
+}
+bool ReadList(uint32_t address, uint32_t stride, List& list) {
+    const auto* header = Map(address, 0x14);
+    return header && ListFromHeader(header, stride, list);
 }
 bool Disjoint(const List& a, const List& b) { return a.end <= b.begin || b.end <= a.begin; }
 
@@ -483,6 +488,59 @@ void OnSelectItem(RexFabricCall* call, void*) {
     api->call_next(call);
 }
 
+// Batched maps below are used immediately and never held across a guest call or write.
+// Null means the combined range is not mappable; callers then use the original per-field Reads.
+const uint8_t* MapPendingRow(uint32_t row) {
+    return row >= 0x10000 && row <= UINT32_MAX - 0x30 ? Map(row + 4, 0x2c) : nullptr;
+}
+uint32_t RowWord(const uint8_t* mapped, uint32_t rowOffset) { return Word(mapped, rowOffset - 4); }
+
+// Queue type at +0 and list header at +4 from one map.
+bool ReadQueueList(uint32_t queue, uint32_t expectedType, List& list) {
+    if (const auto* data = queue >= 0x10000 && queue <= UINT32_MAX - 0x18 ? Map(queue, 0x18) : nullptr)
+        return Word(data) == expectedType && ListFromHeader(data + 4, kPointerRowSize, list);
+    uint32_t type = 0;
+    return Read(queue, 0, type) && type == expectedType && ReadList(queue + 4, kPointerRowSize, list);
+}
+
+// Scan-local tag resolution. Everything below lives only until SeedQueuesMatch returns; no guest
+// call, write or publication happens in between, and nothing is kept for a later scan.
+constexpr uint32_t kClusterGap = 0x4000, kClusterSpan = 0x40000;
+
+bool ClusterEligible(uint32_t row) { return row >= 0x10000 && !(row & 3) && row <= UINT32_MAX - 0x30; }
+
+// Tags (row+4) for rows[lo, hi), sorted and unique. One validated Map covers the whole range when it
+// can; otherwise the range is halved, down to the original single-row Read.
+bool ResolveTags(const std::vector<uint32_t>& rows, size_t lo, size_t hi, std::vector<uint32_t>& tags) {
+    if (hi - lo > 1) {
+        const uint32_t first = rows[lo], last = rows[hi - 1];
+        if (const auto* mapped = Map(first + 4, last - first + 4)) {
+            for (size_t i = lo; i < hi; ++i) tags[i] = Word(mapped, rows[i] - first);
+            return true;
+        }
+        vivaap::perf::Inc(&vivaap::perf::Section::seedSplits);
+        const size_t mid = lo + (hi - lo) / 2;
+        return ResolveTags(rows, lo, mid, tags) && ResolveTags(rows, mid, hi, tags);
+    }
+    vivaap::perf::Inc(&vivaap::perf::Section::seedSingles);
+    return Read(rows[lo], 4, tags[lo]);
+}
+
+// Groups nearby eligible rows into bounded ranges; every other row is read individually.
+bool ResolveAllTags(const std::vector<uint32_t>& rows, std::vector<uint32_t>& tags) {
+    const size_t n = rows.size();
+    for (size_t i = 0; i < n;) {
+        size_t j = i + 1;
+        if (ClusterEligible(rows[i]))
+            while (j < n && ClusterEligible(rows[j]) && rows[j] - rows[j - 1] <= kClusterGap &&
+                   rows[j] - rows[i] <= kClusterSpan) ++j;
+        vivaap::perf::Inc(&vivaap::perf::Section::seedClusters);
+        if (!ResolveTags(rows, i, j, tags)) return false;
+        i = j;
+    }
+    return true;
+}
+
 // Seeds use the same mutable metadata pointer in q1 and q2. Check all eight
 // queues so no duplicate pointer, alternative row or unexplained registration
 // can reach the destructive publisher. Mask 0 is also used after publication.
@@ -490,23 +548,56 @@ bool SeedQueuesMatch(uint32_t manager, const Entry& entry, uint32_t mask, uint32
     vivaap::perf::Scope perfScope(&vivaap::perf::Section::seedMatch);
     uint32_t queues = 0;
     if (!Read(manager, 0x1c, queues)) return false;
+    uint32_t table[8]{};
+    bool haveTable = false;
+    if (const auto* mapped = queues >= 0x10000 && queues <= UINT32_MAX - 0x20 ? Map(queues, 0x20) : nullptr) {
+        for (uint32_t i = 0; i < 8; ++i) table[i] = Word(mapped, i * 4);
+        haveTable = true;
+    }
+    // Phase 1: validate every queue header and copy its row pointers (bounded by kMaxRows each).
+    std::vector<uint32_t> occurrences;
+    size_t queueEnd[8]{};
     for (uint32_t q = 1; q <= 8; ++q) {
-        uint32_t queue = 0, type = 0, matches = 0;
+        uint32_t queue = 0;
         List pending;
-        if (!Read(queues, (q - 1) * 4, queue) || !Read(queue, 0, type) || type != q ||
-            !ReadList(queue + 4, kPointerRowSize, pending)) return false;
-        for (uint32_t p = pending.begin; p < pending.end; p += 4) {
-            const uint32_t row = Word(pending.rows + (p - pending.begin));
+        if (haveTable) queue = table[q - 1];
+        else if (!Read(queues, (q - 1) * 4, queue)) return false;
+        if (!ReadQueueList(queue, q, pending)) return false;
+        for (uint32_t p = pending.begin; p < pending.end; p += 4)
+            occurrences.push_back(Word(pending.rows + (p - pending.begin)));
+        queueEnd[q - 1] = occurrences.size();
+    }
+
+    // Phase 2: read each distinct row's tag once, grouping nearby rows into validated ranges.
+    std::vector<uint32_t> rows(occurrences);
+    std::sort(rows.begin(), rows.end());
+    rows.erase(std::unique(rows.begin(), rows.end()), rows.end());
+    vivaap::perf::NoteSeedRows(rows.data(), rows.size(), occurrences.size());
+    std::vector<uint32_t> tags(rows.size());
+    if (!ResolveAllTags(rows, tags)) return false;
+
+    // Phase 3: the original per-queue evaluation, unchanged.
+    size_t index = 0;
+    for (uint32_t q = 1; q <= 8; ++q) {
+        uint32_t matches = 0;
+        for (; index < queueEnd[q - 1]; ++index) {
+            const uint32_t row = occurrences[index];
             vivaap::perf::Inc(&vivaap::perf::Section::visited);
-            uint32_t tag = 0;
-            if (!Read(row, 4, tag)) return false;
+            const uint32_t tag = tags[std::lower_bound(rows.begin(), rows.end(), row) - rows.begin()];
             if (tag != entry.tag) continue;
             uint32_t ordinal = 0, level = 0, acquisition = 0, liveMask = 0;
-            if (++matches > 1 || (metadata && metadata != row) ||
-                !Read(row, 0x28, ordinal) || ordinal != entry.ordinal ||
-                !Read(row, 8, level) || level != entry.trigger ||
-                !Read(row, 0xc, acquisition) || acquisition != entry.acquisitionTrigger ||
-                !Read(row, 0x2c, liveMask) || liveMask != mask) return false;
+            if (++matches > 1 || (metadata && metadata != row)) return false;
+            if (const auto* mapped = MapPendingRow(row)) {
+                ordinal = RowWord(mapped, 0x28);
+                level = RowWord(mapped, 8);
+                acquisition = RowWord(mapped, 0xc);
+                liveMask = RowWord(mapped, 0x2c);
+            } else if (!Read(row, 0x28, ordinal) || !Read(row, 8, level) ||
+                       !Read(row, 0xc, acquisition) || !Read(row, 0x2c, liveMask)) {
+                return false;
+            }
+            if (ordinal != entry.ordinal || level != entry.trigger ||
+                acquisition != entry.acquisitionTrigger || liveMask != mask) return false;
             metadata = row;
         }
         if (matches != ((mask & (1u << q)) ? 1u : 0u)) return false;
@@ -518,21 +609,27 @@ bool SeedQueuesMatch(uint32_t manager, const Entry& entry, uint32_t mask, uint32
 // Keep this contract unchanged for houses, ordinary Lottie items and accessories.
 bool FindPendingRow(uint32_t manager, const Entry& entry, uint32_t& mask) {
     vivaap::perf::Scope perfScope(&vivaap::perf::Section::findPending);
-    uint32_t queues = 0, queue = 0, type = 0;
+    uint32_t queues = 0, queue = 0;
     if (!Read(manager, 0x1c, queues) ||
-        !Read(queues, (entry.queue - 1) * 4, queue) ||
-        !Read(queue, 0, type) || type != entry.queue)
+        !Read(queues, (entry.queue - 1) * 4, queue))
         return false;
     List pending;
-    if (!ReadList(queue + 4, kPointerRowSize, pending)) return false;
+    if (!ReadQueueList(queue, entry.queue, pending)) return false;
     bool found = false;
+    const uint32_t triggerOffset = 4 + entry.queue * 4;
     for (uint32_t p = pending.begin; p < pending.end; p += 4) {
         const uint32_t row = Word(pending.rows + (p - pending.begin));
         vivaap::perf::Inc(&vivaap::perf::Section::visited);
         uint32_t tag = 0, ordinal = 0, trigger = 0, currentMask = 0;
-        if (!Read(row, 4, tag) || !Read(row, 0x28, ordinal) ||
-            !Read(row, 4 + entry.queue * 4, trigger) || !Read(row, 0x2c, currentMask))
+        if (const auto* mapped = triggerOffset <= 0x2c ? MapPendingRow(row) : nullptr) {
+            tag = RowWord(mapped, 4);
+            ordinal = RowWord(mapped, 0x28);
+            trigger = RowWord(mapped, triggerOffset);
+            currentMask = RowWord(mapped, 0x2c);
+        } else if (!Read(row, 4, tag) || !Read(row, 0x28, ordinal) ||
+                   !Read(row, triggerOffset, trigger) || !Read(row, 0x2c, currentMask)) {
             return false;
+        }
         if (tag != entry.tag) continue;
         if (found || ordinal != entry.ordinal || trigger != entry.trigger ||
             currentMask != (1u << entry.queue)) return false;

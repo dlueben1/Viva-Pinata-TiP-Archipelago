@@ -37,6 +37,17 @@ internal readonly unsafe ref struct PatchContext(ulong invocation)
         if (destination.IsEmpty) return;
         fixed (byte* data = destination) Access(5, guestAddress, data, checked((uint)destination.Length));
     }
+    // False when the native side cannot validate the range (result 4); any other failure still throws.
+    public bool TryReadBytes(uint guestAddress, Span<byte> destination)
+    {
+        if (destination.IsEmpty) return true;
+        PerfProfiler.GuestAccess(5);
+        int result;
+        fixed (byte* data = destination)
+            result = NativePatchInterop.Access(invocation, 5, guestAddress, data, checked((uint)destination.Length));
+        if (result != 0 && result != 4) throw new InvalidOperationException($"Native patch read failed ({result}).");
+        return result == 0;
+    }
     public void WriteBytes(uint guestAddress, ReadOnlySpan<byte> source)
     {
         if (source.IsEmpty) return;
