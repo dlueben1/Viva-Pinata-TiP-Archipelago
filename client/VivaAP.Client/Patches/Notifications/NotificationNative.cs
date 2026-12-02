@@ -2,6 +2,7 @@ using System.Buffers.Binary;
 using System.Collections.Concurrent;
 using System.Text;
 using VivaAP.Client.Interop;
+using VivaAP.Client.Utils;
 
 namespace VivaAP.Client.Patches.Notifications;
 
@@ -30,6 +31,12 @@ internal static class NotificationNative
 
     internal static Patch[] Create()
     {
+        // Temporary A/B switch: skips only the three presentation hooks; AP receipts, grants and checks are unaffected.
+        if (Environment.GetEnvironmentVariable("AP_NOTIFICATION_DISABLE") == "1")
+        {
+            NativeNotifications.Log("AP_NOTIFICATION_DISABLE=1: native notification hooks not installed.");
+            return [];
+        }
         Patch[] patches = [new Patch_NotificationTick(), new Patch_NotificationDestroy(), new Patch_NotificationSubject()];
         if (patches.Any(p => NativePatchInterop.IsHookable(p.Address) == 0) ||
             Dependencies.Any(f => NativePatchInterop.IsHookable(f.Address) == 0))
@@ -40,46 +47,69 @@ internal static class NotificationNative
         return patches;
     }
 
+    // One validated read of a small block. Empty when it cannot be mapped as one range, in which
+    // case Field falls back to the original single-field read (same errors and short-circuiting).
+    private static ReadOnlySpan<byte> ReadBlock(PatchContext context, uint address, Span<byte> buffer) =>
+        context.TryReadBytes(address, buffer) ? buffer : default;
+
+    private static uint Field(PatchContext context, ReadOnlySpan<byte> block, uint blockAddress, uint address) =>
+        block.IsEmpty ? context.ReadUInt32(address)
+            : BinaryPrimitives.ReadUInt32BigEndian(block[(int)(address - blockAddress)..]);
+
+    private static bool ModeFlagsSet(PatchContext context)
+    {
+        Span<byte> buffer = stackalloc byte[8];
+        var modes = ReadBlock(context, 0x83DBED7C, buffer);
+        return Field(context, modes, 0x83DBED7C, 0x83DBED7C) != 0 || Field(context, modes, 0x83DBED7C, 0x83DBED80) != 0;
+    }
+
     private static bool SubjectIdle(PatchContext context, uint subject, out string reason)
     {
         reason = "subject unavailable";
         if (subject == 0) return false;
-        uint state = context.ReadUInt32(subject + 0x1DC);
+        uint start = subject + 0x1DC;
+        Span<byte> buffer = stackalloc byte[0x34]; // 0x1DC..0x210
+        var block = ReadBlock(context, start, buffer);
+        uint state = Field(context, block, start, subject + 0x1DC);
         if (state != 1)
         {
             reason = "subject preview active";
             return false;
         }
         reason = "subject queue/helper busy";
-        return context.ReadUInt32(subject + 0x1E0) == context.ReadUInt32(subject + 0x1E4) &&
-            context.ReadUInt32(subject + 0x1F8) != 0 && context.ReadUInt32(subject + 0x1FC) != 0 &&
-            context.ReadUInt32(subject + 0x208) == 0 && context.ReadUInt32(subject + 0x20C) == 0;
+        return Field(context, block, start, subject + 0x1E0) == Field(context, block, start, subject + 0x1E4) &&
+            Field(context, block, start, subject + 0x1F8) != 0 && Field(context, block, start, subject + 0x1FC) != 0 &&
+            Field(context, block, start, subject + 0x208) == 0 && Field(context, block, start, subject + 0x20C) == 0;
     }
 
     private static bool Ready(PatchContext context, uint bar, uint owner, uint handle, out string reason)
     {
+        using var perfScope = PerfProfiler.Time(PerfProfiler.Stat.Ready);
         reason = "garden/UI unavailable";
         if (context.ReadUInt32(bar) != 0x8214D970 || owner == 0 ||
             context.ReadUInt32(bar + 0x20) != owner || context.ReadUInt32(bar + 0x178) != handle ||
-            handle == uint.MaxValue || context.ReadUInt32(0x83DBED7C) != 0 || context.ReadUInt32(0x83DBED80) != 0)
+            handle == uint.MaxValue || ModeFlagsSet(context))
             return false;
         uint player = context.ReadUInt32(0x83DBED50);
         uint game = context.ReadUInt32(owner + 0x64);
         if (player == 0 || context.ReadUInt32(player + 0x1E6C) != 1 || game == 0 ||
             context.ReadUInt32(game + 0x84) != 1 || context.ReadUInt32(0x83DBECC0) != 0)
             return false;
+        uint start = bar + 0x264;
+        Span<byte> buffer = stackalloc byte[0x20]; // 0x264..0x284; no guest call before the last use
+        var bits = ReadBlock(context, start, buffer);
         reason = "bar rearranging";
-        if (context.ReadUInt32(bar + 0x264) != 0) return false;
+        if (Field(context, bits, start, bar + 0x264) != 0) return false;
         reason = "bar selected";
-        if (context.ReadUInt32(bar + 0x268) != 0) return false;
+        if (Field(context, bits, start, bar + 0x268) != 0) return false;
         reason = "Pip/camera inspection active";
-        if (context.ReadUInt32(bar + 0x26C) != 0) return false;
+        if (Field(context, bits, start, bar + 0x26C) != 0) return false;
         reason = "bar moving";
-        if (context.ReadUInt32(bar + 0x280) != 0) return false;
+        if (Field(context, bits, start, bar + 0x280) != 0) return false;
         reason = "native pending backlog";
-        if (context.ReadUInt32(bar + 0x27C) != 0) return false;
-        if (!SubjectIdle(context, context.ReadUInt32(bar + 0x270), out reason) ||
-            !SubjectIdle(context, context.ReadUInt32(bar + 0x274), out reason)) return false;
+        if (Field(context, bits, start, bar + 0x27C) != 0) return false;
+        if (!SubjectIdle(context, Field(context, bits, start, bar + 0x270), out reason) ||
+            !SubjectIdle(context, Field(context, bits, start, bar + 0x274), out reason)) return false;
 
         // AddAlert owns the eight-slot capacity decision, native eviction and pending
         // admission. Displayed-card counts are not an AP readiness requirement.
@@ -110,6 +140,7 @@ internal static class NotificationNative
 
     internal static void Tick(PatchContext context, uint bar, uint owner, uint handle)
     {
+        using var perfScope = PerfProfiler.Time(PerfProfiler.Stat.Tick);
         try
         {
             if (!Ready(context, bar, owner, handle, out var reason))
@@ -137,6 +168,7 @@ internal static class NotificationNative
 
     private static void Submit(PatchContext context, uint bar, uint barHandle, NativeNotifications.Request request)
     {
+        using var perfScope = PerfProfiler.Time(PerfProfiler.Stat.Submit);
         byte[] text = Encoding.BigEndianUnicode.GetBytes(request.Body + '\0');
         uint size = checked(0x58u + (uint)text.Length);
         uint scratch = 0, args = 0;
@@ -176,7 +208,9 @@ internal static class NotificationNative
             adding = request;
             addingBar = barHandle; // Immediate preview can run inside AddAlert, before it returns.
             helpersReturned = false;
+            long perfAddAlert = PerfProfiler.Begin();
             context.CallGuest(AddAlert, [bar, 0x86, scratch]);
+            PerfProfiler.End(PerfProfiler.Stat.AddAlert, perfAddAlert);
             helpersReturned = true;
             uint handle = context.ReadUInt32(scratch + 0x4C);
             if (handle == uint.MaxValue)
@@ -188,6 +222,7 @@ internal static class NotificationNative
                 throw new InvalidOperationException($"Created handle {handle:X8} absent from native queues.");
             Previews[(barHandle, handle)] = request.Preview;
             PrunePreviews(context, bar, barHandle);
+            PerfProfiler.CountSubmitted();
             NativeNotifications.Log($"submitted Jeffe card {handle:X8}, bar {barHandle:X8}, pending={context.ReadUInt32(bar + 0x27C) != 0}, body={request.Body.Length} UTF-16 units.");
         }
         finally
@@ -206,29 +241,42 @@ internal static class NotificationNative
 
     private static bool Contains(PatchContext context, uint bar, uint handle)
     {
+        using var perfScope = PerfProfiler.Time(PerfProfiler.Stat.Contains);
+        Span<byte> headBuffer = stackalloc byte[0x24]; // list heads at +0x25C and +0x27C
+        var heads = ReadBlock(context, bar + 0x25C, headBuffer);
+        Span<byte> linkBuffer = stackalloc byte[8]; // node +4 (next) and +8 (handle)
         foreach (uint head in new uint[] { 0x25C, 0x27C })
         {
-            uint node = context.ReadUInt32(bar + head);
-            for (int i = 0; node != 0 && i < 8; i++, node = context.ReadUInt32(node + 4))
-                if (context.ReadUInt32(node + 8) == handle) return true;
+            uint node = Field(context, heads, bar + 0x25C, bar + head);
+            for (int i = 0; node != 0 && i < 8; i++)
+            {
+                var link = ReadBlock(context, node + 4, linkBuffer);
+                if (Field(context, link, node + 4, node + 8) == handle) return true;
+                node = Field(context, link, node + 4, node + 4);
+            }
         }
         return false;
     }
 
     private static void PrunePreviews(PatchContext context, uint bar, uint barHandle)
     {
+        using var perfScope = PerfProfiler.Time(PerfProfiler.Stat.Prune);
         // Only after submission: eviction/dismissal must not leave unbounded host
         // entries, but waiting for dispatch requires no card-list traversal at all.
         // Normally at most eight displayed cards plus the one newly pending card.
         Span<uint> live = stackalloc uint[9];
         int count = 0;
+        Span<byte> headBuffer = stackalloc byte[0x24]; // list heads at +0x25C and +0x27C
+        var heads = ReadBlock(context, bar + 0x25C, headBuffer);
+        Span<byte> linkBuffer = stackalloc byte[8]; // node +4 (next) and +8 (handle)
         foreach (uint head in new uint[] { 0x25C, 0x27C })
         {
-            uint node = context.ReadUInt32(bar + head);
+            uint node = Field(context, heads, bar + 0x25C, bar + head);
             while (node != 0 && count < live.Length)
             {
-                live[count++] = context.ReadUInt32(node + 8);
-                node = context.ReadUInt32(node + 4);
+                var link = ReadBlock(context, node + 4, linkBuffer);
+                live[count++] = Field(context, link, node + 4, node + 8);
+                node = Field(context, link, node + 4, node + 4);
             }
             if (node != 0) return; // Do not prune from an incomplete snapshot.
         }
@@ -246,11 +294,16 @@ internal static class NotificationNative
 
     internal static void ShortPreview(PatchContext context, uint card, uint outputArgs)
     {
-        if (context.ReadUInt32(card) != 0x8214CE70 || context.ReadUInt32(card + 0x43C) != 0 ||
-            context.ReadUInt32(card + 0x454) != 416 || context.ReadUInt32(card + 0x448) != 0 ||
-            context.ReadUInt32(card + 0x44C) != 0 || context.ReadUInt32(card + 0x440) != 0x86E8FAB8 ||
-            context.ReadUInt32(card + 0x444) != 0x32C90017) return;
-        uint bar = context.ReadUInt32(card + 0x408), handle = context.ReadUInt32(card + 0x178);
+        using var perfScope = PerfProfiler.Time(PerfProfiler.Stat.ShortPreview);
+        if (context.ReadUInt32(card) != 0x8214CE70) return;
+        uint start = card + 0x408;
+        Span<byte> buffer = stackalloc byte[0x50]; // 0x408..0x458
+        var block = ReadBlock(context, start, buffer);
+        if (Field(context, block, start, card + 0x43C) != 0 || Field(context, block, start, card + 0x454) != 416 ||
+            Field(context, block, start, card + 0x448) != 0 || Field(context, block, start, card + 0x44C) != 0 ||
+            Field(context, block, start, card + 0x440) != 0x86E8FAB8 ||
+            Field(context, block, start, card + 0x444) != 0x32C90017) return;
+        uint bar = Field(context, block, start, card + 0x408), handle = context.ReadUInt32(card + 0x178);
         string? preview = Previews.TryGetValue((bar, handle), out var existing) ? existing :
             addingBar == bar ? adding?.Preview : null;
         if (preview == null) return;
@@ -260,8 +313,10 @@ internal static class NotificationNative
         context.ReadBytes(outputArgs, list);
         if (BinaryPrimitives.ReadUInt16BigEndian(list[0x10..]) != 1) return;
         uint arg = context.ReadPointer(BinaryPrimitives.ReadUInt32BigEndian(list));
-        if (context.ReadUInt32(arg) != 3 || context.ReadUInt32(arg + 8) < preview.Length) return;
-        uint text = context.ReadPointer(arg + 4);
+        Span<byte> argBuffer = stackalloc byte[12]; // type, text pointer, length
+        var argBlock = ReadBlock(context, arg, argBuffer);
+        if (Field(context, argBlock, arg, arg) != 3 || Field(context, argBlock, arg, arg + 8) < preview.Length) return;
+        uint text = PatchContext.GuestAddress(Field(context, argBlock, arg, arg + 4));
         context.WriteBytes(text, Encoding.BigEndianUnicode.GetBytes(preview + '\0'));
         context.WriteUInt32(arg + 8, (uint)preview.Length);
     }

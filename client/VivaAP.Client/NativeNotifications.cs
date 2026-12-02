@@ -5,6 +5,7 @@ using Archipelago.MultiClient.Net.Models;
 using Archipelago.MultiClient.Net.Packets;
 using System.Runtime.InteropServices;
 using System.Text;
+using VivaAP.Client.Utils;
 
 namespace VivaAP.Client;
 
@@ -167,7 +168,11 @@ internal static class NativeNotifications
         return text[..end] + (limit >= 4 ? "..." : "");
     }
 
-    internal static void Log(string message) => ArchipelagoClient.SafeLog($"[AP notifications] {message}");
+    internal static void Log(string message)
+    {
+        using var perfScope = PerfProfiler.Time(PerfProfiler.Stat.Log);
+        ArchipelagoClient.SafeLog($"[AP notifications] {message}");
+    }
 
     [DllImport("user32.dll")]
     private static extern short GetAsyncKeyState(int key);
@@ -184,6 +189,7 @@ internal static class NativeNotifications
             {
                 try
                 {
+                    PerfProfiler.ReportIfDue();
                     bool chord = debug && GetAsyncKeyState(0x11) < 0 && GetAsyncKeyState(0x10) < 0;
                     bool single = chord && GetAsyncKeyState(0x78) < 0;
                     bool batch = chord && GetAsyncKeyState(0x79) < 0;

@@ -207,6 +207,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$(ProjectDir)..\Package
     <ClInclude Include="NativePatchApplicator.h" />
     <ClInclude Include="pch.h" />
     <ClInclude Include="SyncHooks\ItemStateHooks.h" />
+    <ClInclude Include="SyncHooks\PerfProfiler.h" />
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="BridgeEntry.cpp" />
