@@ -110,6 +110,10 @@ This is an alpha, so it's not going to be perfect yet, but I appreciate your pat
 
 - In-game Multiplayer/System-Link for Archipelago
 
+## Troubleshooting
+
+- If you use MSI Afterburner or Revatuner, make sure they're OFF before playing the game
+
 ## Credits
 
 - [Archipelago](https://archipelago.gg/) and its contributors for the multiworld randomizer.

@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using VivaAP.Client.Interop;
+using VivaAP.Client.Utils;
 
 namespace VivaAP.Client.Patches;
 
@@ -9,6 +10,7 @@ internal readonly unsafe ref struct PatchContext(ulong invocation)
 {
     private void Access(uint operation, uint argument = 0, void* data = null, uint size = 0)
     {
+        PerfProfiler.GuestAccess(operation);
         int result = NativePatchInterop.Access(invocation, operation, argument, data, size);
         if (result != 0) throw new InvalidOperationException($"Native patch operation {operation} failed ({result}).");
     }
@@ -48,6 +50,7 @@ internal readonly unsafe ref struct PatchContext(ulong invocation)
     public bool TryReadUInt32(uint guestAddress, out uint value)
     {
         byte* bytes = stackalloc byte[4];
+        PerfProfiler.GuestAccess(5);
         int result = NativePatchInterop.Access(invocation, 5, guestAddress, bytes, 4);
         value = result == 0 ? BinaryPrimitives.ReadUInt32BigEndian(new ReadOnlySpan<byte>(bytes, 4)) : 0;
         if (result != 0 && result != 4) throw new InvalidOperationException($"Native patch read failed ({result}).");

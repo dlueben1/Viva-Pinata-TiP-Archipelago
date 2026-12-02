@@ -2,6 +2,7 @@ using System.Buffers.Binary;
 using System.Collections.Concurrent;
 using System.Text;
 using VivaAP.Client.Interop;
+using VivaAP.Client.Utils;
 
 namespace VivaAP.Client.Patches.Notifications;
 
@@ -30,6 +31,12 @@ internal static class NotificationNative
 
     internal static Patch[] Create()
     {
+        // Temporary A/B switch: skips only the three presentation hooks; AP receipts, grants and checks are unaffected.
+        if (Environment.GetEnvironmentVariable("AP_NOTIFICATION_DISABLE") == "1")
+        {
+            NativeNotifications.Log("AP_NOTIFICATION_DISABLE=1: native notification hooks not installed.");
+            return [];
+        }
         Patch[] patches = [new Patch_NotificationTick(), new Patch_NotificationDestroy(), new Patch_NotificationSubject()];
         if (patches.Any(p => NativePatchInterop.IsHookable(p.Address) == 0) ||
             Dependencies.Any(f => NativePatchInterop.IsHookable(f.Address) == 0))
@@ -58,6 +65,7 @@ internal static class NotificationNative
 
     private static bool Ready(PatchContext context, uint bar, uint owner, uint handle, out string reason)
     {
+        using var perfScope = PerfProfiler.Time(PerfProfiler.Stat.Ready);
         reason = "garden/UI unavailable";
         if (context.ReadUInt32(bar) != 0x8214D970 || owner == 0 ||
             context.ReadUInt32(bar + 0x20) != owner || context.ReadUInt32(bar + 0x178) != handle ||
@@ -110,6 +118,7 @@ internal static class NotificationNative
 
     internal static void Tick(PatchContext context, uint bar, uint owner, uint handle)
     {
+        using var perfScope = PerfProfiler.Time(PerfProfiler.Stat.Tick);
         try
         {
             if (!Ready(context, bar, owner, handle, out var reason))
@@ -137,6 +146,7 @@ internal static class NotificationNative
 
     private static void Submit(PatchContext context, uint bar, uint barHandle, NativeNotifications.Request request)
     {
+        using var perfScope = PerfProfiler.Time(PerfProfiler.Stat.Submit);
         byte[] text = Encoding.BigEndianUnicode.GetBytes(request.Body + '\0');
         uint size = checked(0x58u + (uint)text.Length);
         uint scratch = 0, args = 0;
@@ -176,7 +186,9 @@ internal static class NotificationNative
             adding = request;
             addingBar = barHandle; // Immediate preview can run inside AddAlert, before it returns.
             helpersReturned = false;
+            long perfAddAlert = PerfProfiler.Begin();
             context.CallGuest(AddAlert, [bar, 0x86, scratch]);
+            PerfProfiler.End(PerfProfiler.Stat.AddAlert, perfAddAlert);
             helpersReturned = true;
             uint handle = context.ReadUInt32(scratch + 0x4C);
             if (handle == uint.MaxValue)
@@ -188,6 +200,7 @@ internal static class NotificationNative
                 throw new InvalidOperationException($"Created handle {handle:X8} absent from native queues.");
             Previews[(barHandle, handle)] = request.Preview;
             PrunePreviews(context, bar, barHandle);
+            PerfProfiler.CountSubmitted();
             NativeNotifications.Log($"submitted Jeffe card {handle:X8}, bar {barHandle:X8}, pending={context.ReadUInt32(bar + 0x27C) != 0}, body={request.Body.Length} UTF-16 units.");
         }
         finally
@@ -206,6 +219,7 @@ internal static class NotificationNative
 
     private static bool Contains(PatchContext context, uint bar, uint handle)
     {
+        using var perfScope = PerfProfiler.Time(PerfProfiler.Stat.Contains);
         foreach (uint head in new uint[] { 0x25C, 0x27C })
         {
             uint node = context.ReadUInt32(bar + head);
@@ -217,6 +231,7 @@ internal static class NotificationNative
 
     private static void PrunePreviews(PatchContext context, uint bar, uint barHandle)
     {
+        using var perfScope = PerfProfiler.Time(PerfProfiler.Stat.Prune);
         // Only after submission: eviction/dismissal must not leave unbounded host
         // entries, but waiting for dispatch requires no card-list traversal at all.
         // Normally at most eight displayed cards plus the one newly pending card.
@@ -246,6 +261,7 @@ internal static class NotificationNative
 
     internal static void ShortPreview(PatchContext context, uint card, uint outputArgs)
     {
+        using var perfScope = PerfProfiler.Time(PerfProfiler.Stat.ShortPreview);
         if (context.ReadUInt32(card) != 0x8214CE70 || context.ReadUInt32(card + 0x43C) != 0 ||
             context.ReadUInt32(card + 0x454) != 416 || context.ReadUInt32(card + 0x448) != 0 ||
             context.ReadUInt32(card + 0x44C) != 0 || context.ReadUInt32(card + 0x440) != 0x86E8FAB8 ||

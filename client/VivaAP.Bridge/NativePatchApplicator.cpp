@@ -1,5 +1,6 @@
 #include "pch.h"
 #include "NativePatchApplicator.h"
+#include "SyncHooks/PerfProfiler.h"
 #include <Windows.h>
 #include <array>
 #include <atomic>
@@ -43,12 +44,15 @@ thread_local Invocation* current{};
 }
 
 const uint8_t* Map(uint32_t address, uint32_t size, bool write) {
+    vivaap::perf::MapProbe probe(&vivaap::perf::appMap);
     if (address < 0x10000 || !size || size > 65536 || size - 1 > UINT32_MAX - address) return nullptr;
     auto* first = static_cast<const uint8_t*>(api->guest_pointer(address));
+    probe.Lap(&vivaap::perf::MapStats::ptrFirst);
     auto* last = static_cast<const uint8_t*>(api->guest_pointer(address + size - 1));
+    probe.Lap(&vivaap::perf::MapStats::ptrSecond);
     if (!first || !last || reinterpret_cast<uintptr_t>(last) - reinterpret_cast<uintptr_t>(first) != size - 1) return nullptr;
     MEMORY_BASIC_INFORMATION region{};
-    if (!VirtualQuery(first, &region, sizeof(region)) || region.State != MEM_COMMIT || (region.Protect & PAGE_GUARD)) return nullptr;
+    if (!probe.Query(first, address, size, region, api->read_u32) || region.State != MEM_COMMIT || (region.Protect & PAGE_GUARD)) return nullptr;
     const auto offset = reinterpret_cast<uintptr_t>(first) - reinterpret_cast<uintptr_t>(region.BaseAddress);
     if (offset >= region.RegionSize || size > region.RegionSize - offset) return nullptr;
     // Never permit executable memory modification through the managed patch API.
@@ -70,6 +74,7 @@ void Original(Invocation& invocation) {
 void Run(Slot& slot, RexFabricCall* call, Dispatcher dispatch) {
     Invocation invocation{current, nextToken.fetch_add(1, std::memory_order_relaxed), call, &slot};
     current = &invocation;
+    vivaap::perf::appMap.lastEnd = 0; // Region reuse is measured within one invocation.
     try { dispatch(slot.spec.id, invocation.token); }
     catch (...) { ContractFailure(); } // Managed dispatcher must contain all managed exceptions.
     if (!(invocation.state & 3)) {
@@ -145,6 +150,9 @@ extern "C" REXFABRIC_MOD_EXPORT int VivaApPatchInstall(Dispatcher dispatch, cons
     return 0;
 }
 extern "C" REXFABRIC_MOD_EXPORT void VivaApPatchStop() { vivaap::ShutdownPatchApplicator(); }
+extern "C" REXFABRIC_MOD_EXPORT int VivaApPerfSummary(char* buffer, uint32_t size) {
+    return vivaap::perf::TakeAppMapSummary(buffer, size);
+}
 extern "C" REXFABRIC_MOD_EXPORT int VivaApPatchIsHookable(uint32_t address) {
     return api && api->size >= offsetof(RexFabricApi, is_hookable) + sizeof(api->is_hookable) &&
         api->is_hookable && api->is_hookable(address);
