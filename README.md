@@ -84,6 +84,7 @@
 
 ### Quality-of-Life Improvements
 
+- Choose `professor_pester: vanilla`, `shuffle`, or `disable` (default) in your YAML. Shuffle adds the useful **Scare Away Prof. Pester** item. Your patch carries the selected option for offline play, and received ownership is cached for offline restarts. Use the matching 0.0.5 or newer launcher and client; older patches retain disable behavior. Active departure and in-flight introduction handling still need gameplay validation.
 - Native in-game Archipelago notifications featuring Jeffe show received items and sent checks.
 - Universal bait compatibility lets any valid bait satisfy bait requirements when trapping piñatas (will eventually be togglable, but forced on for now).
 - Launch a session through the Archipelago Launcher using its player-specific patch; the launcher remembers your ReTiP executable for next time.

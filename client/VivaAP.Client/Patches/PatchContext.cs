@@ -72,6 +72,7 @@ internal readonly unsafe ref struct PatchContext(ulong invocation)
         Span<byte> bytes = stackalloc byte[4]; BinaryPrimitives.WriteUInt32BigEndian(bytes, value);
         WriteBytes(guestAddress, bytes);
     }
+    public void ValidateWritableRange(uint guestAddress, uint size) => Access(11, guestAddress, size: size);
     public uint ReadPointer(uint guestAddress) => GuestAddress(ReadUInt32(guestAddress));
     public void CallOriginal() => Access(7);
     public void SkipOriginal() => Access(8);

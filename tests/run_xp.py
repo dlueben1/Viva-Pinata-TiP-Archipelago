@@ -46,11 +46,11 @@ from worlds.vp_tip.locations import award_locations, award_location_names, plant
 from worlds.vp_tip.logic.events.event_fertilizer import FERTILIZERS, compatible_fertilizer
 from worlds.vp_tip.logic.events.event_xp import MODELED_XP_TOTAL, xp_coverage
 from worlds.vp_tip.logic.xp import XP, GardenerLevel, collected_xp, xp_for_level
-from worlds.vp_tip.options import TIPOptions, Goals
+from worlds.vp_tip.options import TIPOptions, Goals, ProfessorPester
 from worlds.vp_tip.world import TIPWorld
 
 
-def make_world(goal=20, seed=1, items=True):
+def make_world(goal=20, seed=1, items=True, pester="disable"):
     mw = MultiWorld(1)
     mw.game[1] = TIPWorld.game
     mw.player_name = {1: "XP integration"}
@@ -62,6 +62,7 @@ def make_world(goal=20, seed=1, items=True):
         for name, option in TIPOptions.type_hints.items()
     })
     world.options.goals = Goals({"reach_gardener_level": goal})
+    world.options.professor_pester = ProfessorPester.from_any(pester)
     world.generate_early()
     world.create_regions()
     world.set_rules()
@@ -100,9 +101,15 @@ class XPIntegration(unittest.TestCase):
                 "_grow_" in r["activity"] if prefix == "growth" else "_catalyse" in r["activity"])]
             self.assertEqual((len(group), sum(r["xp"] for r in group)), (count, total))
         self.assertEqual(MODELED_XP_TOTAL, 10718)
-        with (ROOT / "docs/xp-coverage.csv").open(encoding="utf-8", newline="") as f:
-            audit = list(csv.DictReader(f))
-        self.assertEqual(audit, [{k: str(v) for k, v in row.items()} for row in rows])
+        serialized = [{k: str(v) for k, v in row.items()} for row in rows]
+        # Preserve the complete old audit comparison without making public tests
+        # depend on intentionally private documentation.
+        self.assertEqual(hashlib.sha256(json.dumps(serialized, sort_keys=True, separators=(",", ":")).encode()).hexdigest(),
+                         "f95c91bf4d202901f3a5fdf8f7eb4bc47314b4b102849a570ea555a4596bf05f")
+        private_audit = ROOT / ".research/docs/xp-coverage.csv"
+        if private_audit.exists():
+            with private_audit.open(encoding="utf-8", newline="") as f:
+                self.assertEqual(list(csv.DictReader(f)), serialized)
 
     def test_unique_hidden_locked_events_and_item_slots(self):
         locations = self.world.get_locations()
@@ -133,6 +140,7 @@ class XPIntegration(unittest.TestCase):
         self.assertEqual(len(set(award_locations.values())), 837)
         item_digest = hashlib.sha256(json.dumps(sorted(
             (name, row.code, int(row.classification)) for name, row in all_items.items()
+            if name != "Scare Away Prof. Pester"
         )).encode()).hexdigest()
         self.assertEqual(item_digest, "8a9a9dd3186d76bc41476437b5391156c5664ad17657f8ceec934fd26076d5b0")
 
@@ -331,6 +339,131 @@ class XPIntegration(unittest.TestCase):
                     self.assertEqual(collected_xp(state, 1), MODELED_XP_TOTAL)
                     print(f"Generation passed: goal={goal}, seed={seed}, "
                           f"XP={collected_xp(state, 1)}, remaining={len(remaining)}", flush=True)
+
+
+class PesterIntegration(unittest.TestCase):
+    def test_patch_configuration_round_trip_and_launcher(self):
+        import ast
+        import dataclasses
+        import re
+        import subprocess
+        import zipfile
+        import zlib
+        from urllib.parse import urlsplit
+        from worlds.vp_tip.patch import TiPPatch, normalize_configuration
+        # Execute the actual launcher definitions without opening a Kivy window.
+        # Only UI construction is excluded; parsing, validation and launch env are real.
+        source = ast.parse((ROOT / "world/vp_tip/launcher.py").read_text(encoding="utf-8-sig"))
+        definitions = [node for node in source.body if isinstance(node, (ast.ClassDef, ast.FunctionDef))]
+        from pathlib import PureWindowsPath
+        captured = []
+        namespace = dict(dataclass=dataclasses.dataclass, field=dataclasses.field, Path=Path,
+                         PureWindowsPath=PureWindowsPath, re=re, json=json, zipfile=zipfile, zlib=zlib,
+                         urlsplit=urlsplit, TiPPatch=TiPPatch, normalize_configuration=normalize_configuration,
+                         ThemedApp=object, os=__import__("os"),
+                         subprocess=types.SimpleNamespace(Popen=lambda *a, **kw: captured.append(kw)),
+                         messagebox=lambda *a, **kw: self.fail(str(a)))
+        exec(compile(ast.Module(body=definitions, type_ignores=[]), "launcher.py", "exec"), namespace)
+        directory = ROOT / "dist" / "patch-fixtures"
+        directory.mkdir(parents=True, exist_ok=True)
+        for option in (0, 1, 2):
+            path = directory / f"option-{option}.aptip"
+            TiPPatch(str(path), player=1, player_name="Offline Player", seed="OfflineSeed",
+                     configuration={"professor_pester": option, "future_option": "retained"}).write()
+            parsed = namespace["read_patch"](path)
+            self.assertEqual(parsed.player, 1)
+            self.assertEqual(parsed.configuration, {"professor_pester": option, "future_option": "retained"})
+            with zipfile.ZipFile(path) as archive:
+                self.assertEqual(json.loads(archive.read("session.json"))["version"], 2)
+            app = namespace["TiPLauncher"]()
+            app.refresh = lambda: None
+            app.patch = parsed
+            app.start = types.SimpleNamespace(disabled=False)
+            app.game_path = types.SimpleNamespace(text=str(directory / "retip.exe"))
+            app.data_root = directory.resolve()
+            app.server = types.SimpleNamespace(text="offline.example")
+            app.port = types.SimpleNamespace(text="38281")
+            app.password = types.SimpleNamespace(text="")
+            app.stop = lambda: None
+            app.start_game()
+            env = captured[-1]["env"]
+            self.assertEqual(json.loads(env["AP_WORLD_CONFIG"]), parsed.configuration)
+            self.assertEqual(env["AP_PLAYER"], "1")
+        for version in (1, 2):
+            path = directory / f"legacy-{version}.aptip"
+            path.write_text(json.dumps({"version": version, "seed": "Old", "slot": "Player"}))
+            self.assertEqual(namespace["read_patch"](path).configuration["professor_pester"], 2)
+        for invalid in (None, [], {"professor_pester": True}, {"professor_pester": 3}):
+            path = directory / "invalid.aptip"
+            path.write_text(json.dumps({"version": 2, "seed": "Bad", "slot": "Player", "configuration": invalid}))
+            with self.assertRaises(ValueError):
+                namespace["read_patch"](path)
+
+    def test_options_pool_and_slot_data(self):
+        self.assertEqual(ProfessorPester.default, ProfessorPester.option_disable)
+        self.assertEqual(all_items["Scare Away Prof. Pester"].code, 600)
+        self.assertEqual(all_items["Scare Away Prof. Pester"].classification, ItemClassification.useful)
+        codes = [item.code for item in all_items.values() if item.code is not None]
+        self.assertEqual(len(codes), len(set(codes)))
+        for value, name in enumerate(("vanilla", "shuffle", "disable")):
+            with self.subTest(option=name):
+                self.assertEqual(ProfessorPester.from_any(name).value, value)
+                world, _ = make_world(pester=name)
+                pool = world.multiworld.itempool
+                self.assertEqual(len(pool), len(world.multiworld.get_unfilled_locations(1)))
+                self.assertEqual(sum(item.name == "Scare Away Prof. Pester" for item in pool), int(name == "shuffle"))
+                self.assertEqual(world.fill_slot_data()["professor_pester"], value)
+
+    def test_existing_item_ids(self):
+        # Frozen pre-feature catalog: adding an item must not shift any existing ID.
+        entries = sorted((name, item.code) for name, item in all_items.items()
+                         if name != "Scare Away Prof. Pester")
+        digest = hashlib.sha256(json.dumps(entries, separators=(",", ":")).encode()).hexdigest()
+        self.assertEqual(digest, "8b5d776e1a714061b00943464401385b1f3c7bcc06810641b44c0ee5d857e97d")
+
+    def test_option_template(self):
+        from Options import generate_yaml_templates
+        from Utils import get_file_safe_name
+        from worlds.AutoWorld import AutoWorldRegister
+        worlds.AutoWorldRegister = AutoWorldRegister
+        directory = ROOT / "dist" / "templates"
+        generate_yaml_templates(directory)
+        template = Path(directory, get_file_safe_name(TIPWorld.game) + ".yaml").read_text(encoding="utf-8-sig")
+        self.assertIn("professor_pester:", template)
+        for name in ("vanilla:", "shuffle:", "disable:"):
+            self.assertIn(name, template)
+
+    def test_multiworld_fill(self):
+        cross_player = False
+        for seed in (1, 7, 42):
+            mw = MultiWorld(2)
+            mw.set_seed(seed)
+            mw.player_name = {1: "Pester One", 2: "Pester Two"}
+            for player in (1, 2):
+                mw.game[player] = TIPWorld.game
+                world = TIPWorld(mw, player)
+                mw.worlds[player] = world
+                world.options = TIPOptions(**{name: option.from_any(option.default)
+                                             for name, option in TIPOptions.type_hints.items()})
+                world.options.goals = Goals({"reach_gardener_level": 20})
+                world.options.professor_pester = ProfessorPester.from_any("shuffle")
+            for stage in ("generate_early", "create_regions", "set_rules", "create_items"):
+                for world in mw.worlds.values():
+                    getattr(world, stage)()
+            mw.state = CollectionState(mw)
+            distribute_items_restrictive(mw)
+            self.assertFalse(mw.get_unfilled_locations())
+            locations = [location for location in mw.get_filled_locations()
+                         if location.item.name == "Scare Away Prof. Pester"]
+            self.assertEqual(len(locations), 2)
+            cross_player |= any(location.player != location.item.player for location in locations)
+            state = CollectionState(mw)
+            for item in mw.get_items():
+                if item.name != "Scare Away Prof. Pester" and item.advancement:
+                    state.collect(item, prevent_sweep=True)
+            state.sweep_for_advancements()
+            self.assertTrue(mw.has_beaten_game(state))
+        self.assertTrue(cross_player, "Useful item never participated in cross-player placement")
 
 
 if __name__ == "__main__":

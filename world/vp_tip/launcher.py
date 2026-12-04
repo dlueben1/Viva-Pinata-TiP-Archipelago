@@ -7,12 +7,12 @@ import re
 import subprocess
 import zipfile
 import zlib
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path, PureWindowsPath
 from tempfile import NamedTemporaryFile
 from urllib.parse import urlsplit
 
-from .patch import TiPPatch
+from .patch import TiPPatch, normalize_configuration
 from Utils import messagebox, open_filename, user_path
 from kvui import (
     ThemedApp,
@@ -31,6 +31,8 @@ class LauncherPatch:
     slot: str
     server: str | None = None
     port: str | None = None
+    player: int | None = None
+    configuration: dict = field(default_factory=lambda: normalize_configuration())
 
 
 def read_patch(path) -> LauncherPatch:
@@ -70,8 +72,8 @@ def read_patch(path) -> LauncherPatch:
         else {}
     )
     version = fields.get("version")
-    if type(version) is not int or version != 1:
-        raise ValueError("Select a version 1 .aptip patch.")
+    if type(version) is not int or version not in (1, 2):
+        raise ValueError("Select a version 1 or 2 .aptip patch.")
     seed, slot = fields.get("seed"), fields.get("slot")
 
     def validate_field(key, value) -> str:
@@ -101,7 +103,11 @@ def read_patch(path) -> LauncherPatch:
                 port = str(parsed.port)
             if not valid_connection(server, port if port is not None else "38281"):
                 raise ValueError("The manifest contains an invalid server address.")
-    return LauncherPatch(seed, slot, server, port)
+    if "configuration" in fields and fields["configuration"] is None:
+        raise ValueError("The patch gameplay configuration must be an object.")
+    configuration = normalize_configuration(fields.get("configuration"))
+    return LauncherPatch(seed, slot, server, port,
+                         manifest["player"] if manifest is not None else None, configuration)
 
 
 def valid_connection(server, port):
@@ -327,6 +333,8 @@ class TiPLauncher(ThemedApp):
                 AP_PORT=self.port.text.strip(),
                 AP_SLOT=slot,
                 AP_SEED=seed,
+                AP_WORLD_CONFIG=json.dumps(patch.configuration, separators=(",", ":")),
+                AP_PLAYER=str(patch.player) if patch.player is not None else "",
             )
             subprocess.Popen([str(exe)], cwd=exe.parent, env=env)
         except (OSError, ValueError) as exc:

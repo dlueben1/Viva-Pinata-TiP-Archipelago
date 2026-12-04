@@ -19,7 +19,8 @@ namespace VivaAP.Client.Utils
         Produce = 300,
         Candy = 320,
         Seed = 400,
-        Accessory = 500
+        Accessory = 500,
+        QualityOfLife = 600
     }
 
     public static class ItemUtility

@@ -8,6 +8,7 @@ using VivaAP.Client.Patches.SeedBag;
 using VivaAP.Client.Patches.Seedos;
 using VivaAP.Client.Patches.Notifications;
 using VivaAP.Client.Patches.Trapping;
+using VivaAP.Client.Patches.Pester;
 
 namespace VivaAP.Client;
 
@@ -59,14 +60,28 @@ public static class Mod
                     return 0;
                 }
 
+                string? playerText = Environment.GetEnvironmentVariable("AP_PLAYER");
+                int? expectedPlayer = string.IsNullOrWhiteSpace(playerText) ? null : int.Parse(playerText);
+                var localConfiguration = PesterLaunch.Read(
+                    PesterLaunch.Endpoint(ArchipelagoClient.Host, ArchipelagoClient.Port.Value),
+                    ArchipelagoClient.Seed, ArchipelagoClient.Slot, expectedPlayer,
+                    Environment.GetEnvironmentVariable("AP_WORLD_CONFIG"));
+                string? userDataRoot = Environment.GetEnvironmentVariable("REX_USER_DATA_ROOT");
+                PesterPolicy.Current.Initialize(localConfiguration, string.IsNullOrWhiteSpace(userDataRoot)
+                    ? null : new PesterEntitlementStore(userDataRoot));
+
                 PatchManager.Start(
                     [.. SeedosPatches.Create(), new Patch_SeedBagAdmission(), new Patch_SeedBagMembership(),
                         new Patch_SeedBagEligibility(),
                         new Patch_MainMenuSetup(), new Patch_MainMenuSelection(), new Patch_MainMenuPresentation(),
-                        new Patch_CoinRewards(), .. NotificationNative.Create(), .. UniversalBait.Create()],
+                        new Patch_CoinRewards(), .. NotificationNative.Create(), .. UniversalBait.Create(),
+                        .. PesterNative.Create()],
                     [.. SeedosPatches.Dependencies, .. Patch_SeedBagEligibility.Dependencies,
-                        .. MainMenuAvailability.Dependencies, Patch_CoinRewards.Credit, .. UniversalBait.Dependencies]
+                        .. MainMenuAvailability.Dependencies, Patch_CoinRewards.Credit, .. UniversalBait.Dependencies,
+                        .. PesterNative.Dependencies]
                 );
+                // Emitted only after the native API successfully registers the complete patch set.
+                LogUtility.Info("[Pester] Registered admission and native cleanup patches with local offline policy.");
                 NativeNotifications.Start();
 
                 // Register the hooks from each feature's observer
@@ -119,6 +134,7 @@ public static class Mod
                 if (gardenerLevels != null)
                     ArchipelagoClient.LoggedIn -= gardenerLevels.OnConnected;
                 ArchipelagoClient.Disconnect();
+                PesterPolicy.Current.Dispose();
                 PatchManager.Stop();
                 hooks?.Dispose();
                 hooks = null;
@@ -136,6 +152,7 @@ public static class Mod
             try
             {
                 ArchipelagoClient.Disconnect();
+                PesterPolicy.Current.Dispose();
                 if (gardenerLevels != null)
                     ArchipelagoClient.LoggedIn -= gardenerLevels.OnConnected;
                 PatchManager.Stop();

@@ -239,6 +239,10 @@ namespace VivaAP.Client.Interop
 
         private static void HandleItem(ItemInfo item)
         {
+            // Permanent host policy is reconciled independently of this processing
+            // cursor, including historical receipts. The normal notification adapter
+            // still presents the item; it has no shop ownership to publish.
+            if (item.ItemId == Patches.Pester.PesterPolicy.ScareAwayItem) return;
             // Determine what category the item is from
             APItemType? category = ItemUtility.ClassifyItem(item);
 

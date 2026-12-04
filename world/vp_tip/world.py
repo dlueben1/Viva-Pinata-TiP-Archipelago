@@ -10,9 +10,10 @@ from .logic.events.event_flowers import create_flower_events
 from .logic.events.event_xp import create_xp_events, MODELED_XP_TOTAL
 from .logic.xp import GardenerLevel, xp_for_level
 from .logic.rules import apply_rules
-from worlds.AutoWorld import World
+from worlds.AutoWorld import World, WebWorld
+from Options import OptionGroup
 from BaseClasses import Region
-from .options import TIPOptions
+from .options import TIPOptions, ProfessorPester
 from .patch import TiPPatch
 from .items import (
     TIPItem,
@@ -34,8 +35,13 @@ from .locations import (
 )
 
 
+class TIPWebWorld(WebWorld):
+    option_groups = [OptionGroup("Quality of Life", [ProfessorPester])]
+
+
 class TIPWorld(World):
     game = "Viva Pinata: Trouble in Paradise"
+    web = TIPWebWorld()
 
     options_dataclass = TIPOptions
     options: TIPOptions
@@ -130,11 +136,13 @@ class TIPWorld(World):
         items.extend([self.create_item(name) for name in produce_items])
         items.extend([self.create_item(name) for name in paperpet_items])
         items.extend([self.create_item(name) for name in seed_items])
+        if self.options.professor_pester == ProfessorPester.option_shuffle:
+            items.append(self.create_item("Scare Away Prof. Pester"))
 
         # Ensure there are enough locations
         if len(items) > len(locations):
             raise ValueError(
-                f"Not enough locations for home blueprints: "
+                f"Not enough locations for the item pool: "
                 f"{len(items)} items, {len(locations)} locations."
             )
 
@@ -155,7 +163,8 @@ class TIPWorld(World):
         return {
             "reach_gardener_level": self.options.goals.value.get(
                 "reach_gardener_level", 0
-            )
+            ),
+            "professor_pester": self.options.professor_pester.value,
         }
 
     def generate_output(self, output_directory: str) -> None:
@@ -171,4 +180,5 @@ class TIPWorld(World):
             player=self.player,
             player_name=self.multiworld.get_player_name(self.player),
             seed=self.multiworld.seed_name,
+            configuration={"professor_pester": self.options.professor_pester.value},
         ).write()

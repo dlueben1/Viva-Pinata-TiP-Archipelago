@@ -22,6 +22,11 @@ PRODUCE_ITEM_ID_BASE = 300
 CANDY_ITEM_ID_BASE = 320
 SEED_ITEM_ID_BASE = 400
 ACCESSORY_ITEM_ID_BASE = 500
+QUALITY_OF_LIFE_ID_BASE = 600
+
+quality_of_life_items = {
+    "Scare Away Prof. Pester": ItemData(QUALITY_OF_LIFE_ID_BASE, ItemClassification.useful),
+}
 
 # Catalog Cleanup for large datasets
 lottie_catalog_rows = list(data.catalog_costolot.items())
@@ -120,6 +125,7 @@ all_items = {
     **produce_items,
     **candy_items,
     **paperpet_items,
+    **quality_of_life_items,
 }
 
 # Group items by category for easier access in logic and events
@@ -130,4 +136,5 @@ item_groups = {
     "Garden Items": set(garden_items),
     "Accessories": set(paperpet_items),
     "Candy": set(candy_items),
+    "Quality of Life": set(quality_of_life_items),
 }

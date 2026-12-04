@@ -337,6 +337,11 @@ internal static class NativeNotifications
                         lock (Gate)
                         {
                             if (disposed || active != this) return;
+                            // This acknowledged round trip also fences the login reply.
+                            // Empty inventories have no initial ReceivedItems packet;
+                            // establish their zero baseline here without gating gameplay
+                            // or the AP login on Pester receipt reconciliation.
+                            if (receiptHighWater == null) ObserveReceipts(Session.Items.AllItemsReceived);
                             if (status == ArchipelagoClientState.ClientGoal) SuppressOutgoingCore();
                             outgoingReady = true;
                             while (DeferredChecks.TryDequeue(out var message)) Filter(message);

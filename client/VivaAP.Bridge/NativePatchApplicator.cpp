@@ -165,6 +165,7 @@ extern "C" REXFABRIC_MOD_EXPORT int VivaApPatchAccess(uint64_t token, uint32_t o
     if (!p || p->token != token) return 1;
     if (operation == 7) { if (p->state & 3) return 2; Original(*p); return 0; }
     if (operation == 8) { if (p->state & 3) return 2; p->state |= 2; return 0; }
+    if (operation == 11) return Map(argument, size, true) ? 0 : 4; // Non-mutating writable-range preflight.
     if (!data) return 3;
     if (operation == 10 && size == 4) { *static_cast<uint32_t*>(data) = p->state; return 0; }
     if (operation >= 1 && operation <= 4) {

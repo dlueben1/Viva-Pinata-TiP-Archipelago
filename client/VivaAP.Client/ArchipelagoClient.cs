@@ -6,6 +6,7 @@ using Archipelago.MultiClient.Net.Models;
 using Archipelago.MultiClient.Net.Packets;
 using Newtonsoft.Json.Linq;
 using VivaAP.Client.Interop;
+using VivaAP.Client.Patches.Pester;
 using VivaAP.Client.Utils;
 
 namespace VivaAP.Client;
@@ -140,6 +141,7 @@ public static class ArchipelagoClient
                     : ArchipelagoSessionFactory.CreateSession(host, port);
                 current.MessageLog.OnMessageReceived += OnMessageReceived;
                 using var notifications = new NativeNotifications.Connection(current);
+                using var pester = new PesterConnection(current);
                 using var connection = CancellationTokenSource.CreateLinkedTokenSource(cancel);
                 var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
                 var transportSettled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -270,6 +272,15 @@ public static class ArchipelagoClient
                     lock (Gate)
                     {
                         cancel.ThrowIfCancellationRequested();
+                        try
+                        {
+                            pester.Activate(new PesterSlot(PesterLaunch.Endpoint(host, port), room.SeedName, login.Team, login.Slot), login.SlotData);
+                        }
+                        catch (InvalidDataException)
+                        {
+                            permanentFailure = true;
+                            throw;
+                        }
                         if (!nativeItemsStarted)
                         {
                             NativeStateSynchronizer.Start();
