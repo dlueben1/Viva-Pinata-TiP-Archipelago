@@ -40,7 +40,7 @@ Check(NativePatchInterop.OriginalCalls == 1 && context.OriginalStarted, "origina
 var previous = Environment.GetEnvironmentVariable(Patch_PesterAdmission.Toggle);
 try
 {
-    foreach (var (value, expected) in new (string?, bool)[] { (null, false), ("0", false), ("1", true) })
+    foreach (var (value, expected) in new (string?, bool)[] { (null, true), ("", true), ("0", false), ("1", true) })
     {
         Environment.SetEnvironmentVariable(Patch_PesterAdmission.Toggle, value);
         Check(Patch_PesterAdmission.ReadEnabled() == expected, "startup toggle");

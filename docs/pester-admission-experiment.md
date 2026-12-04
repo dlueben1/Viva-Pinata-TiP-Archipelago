@@ -1,10 +1,10 @@
-# Professor Pester admission experiment
+# Professor Pester admission suppression
 
-This opt-in experiment adds one C# entry patch at `0x823F8748`. It denies tag403 before the native Ruffian controller allocates a visit. Every other tag, and every call with suppression disabled, executes the original once. No guest pointer is retained. Pending visits, active actors, cinematic requests, journal flags, requirements and levels are not modified.
+This default-enabled C# entry patch at `0x823F8748` denies tag403 before the native Ruffian controller allocates a visit. Every other tag, and every call with suppression disabled, executes the original once. No guest pointer is retained. Pending visits, active actors, cinematic requests, journal flags, requirements and levels are not modified.
 
 Use a fresh normal-mode AP profile. This patch cannot undo a Pester already queued or active before it starts.
 
-## Build, install and enable
+## Developer build and installation
 
 From the repository root, build without automatic installation and run the callback checks:
 
@@ -21,16 +21,7 @@ Copy-Item -LiteralPath 'X:\Programs\TiP\mods\VivaAP\managed' -Destination $backu
 dotnet build client/VivaAP.Client/VivaAP.Client.csproj -c Release -p:VivaApGameDir='X:\Programs\TiP'
 ```
 
-In the PowerShell session from which you start your usual Archipelago launcher:
-
-```powershell
-$env:VIVAAP_EXPERIMENT_SUPPRESS_PESTER = '1'
-# Start your usual AP launcher from this session, then launch TiP with a fresh AP patch/profile.
-```
-
-Close any previously running launcher first so the new launcher inherits this variable. Keep using the normal launcher-provided AP and save-root configuration. This experiment does not need a special AP item or a server connection to enforce admission once startup succeeds.
-
-The toggle is read once at managed startup. Unset, empty or `0` means disabled; `1` means enabled; any other value rejects managed startup. Restart ReTiP to change it. The entry remains registered in disabled mode and passes all calls through. Denial count starts at zero each process and continues across garden changes.
+No variable, manual arming, or special launcher configuration is needed to suppress Pester. The optional `VIVAAP_EXPERIMENT_SUPPRESS_PESTER` override is read once at managed startup: unset, empty or `1` enables suppression; `0` restores vanilla behavior; any other value rejects managed startup. To use the override, set it in the launcher's environment before starting the game and restart the launcher and ReTiP after changing it. The entry remains registered in disabled mode and passes all calls through. Denial count starts at zero each process and continues across garden changes.
 
 ## Evidence so far
 

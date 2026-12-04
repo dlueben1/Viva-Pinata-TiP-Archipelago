@@ -13,8 +13,8 @@ internal sealed class Patch_PesterAdmission(bool enabled) : Patch
 
     internal static bool ReadEnabled() => Environment.GetEnvironmentVariable(Toggle) switch
     {
-        null or "" or "0" => false,
-        "1" => true,
+        "0" => false,
+        null or "" or "1" => true,
         _ => throw new InvalidOperationException($"{Toggle} must be 0 or 1.")
     };
 

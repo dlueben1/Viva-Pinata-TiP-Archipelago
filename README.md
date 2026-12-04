@@ -84,6 +84,7 @@
 
 ### Quality-of-Life Improvements
 
+- Professor Pester is suppressed by default in VivaAP sessions. To restore vanilla Pester behavior, set `VIVAAP_EXPERIMENT_SUPPRESS_PESTER=0` in the launcher's environment before starting the game; restart the game after changing it. Unset, empty, or `1` enables suppression.
 - Native in-game Archipelago notifications featuring Jeffe show received items and sent checks.
 - Universal bait compatibility lets any valid bait satisfy bait requirements when trapping piñatas (will eventually be togglable, but forced on for now).
 - Launch a session through the Archipelago Launcher using its player-specific patch; the launcher remembers your ReTiP executable for next time.
