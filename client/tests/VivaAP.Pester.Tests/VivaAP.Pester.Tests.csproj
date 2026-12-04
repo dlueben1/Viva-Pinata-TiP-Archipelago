@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType><TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable><AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../VivaAP.Client/Patches/Pester/Patch_PesterAdmission.cs" Link="Patch_PesterAdmission.cs" />
+    <Compile Include="../../VivaAP.Client/Patches/Patch.cs" Link="Patch.cs" />
+    <Compile Include="../../VivaAP.Client/Patches/PatchContext.cs" Link="PatchContext.cs" />
+  </ItemGroup>
+</Project>

@@ -8,6 +8,7 @@ using VivaAP.Client.Patches.SeedBag;
 using VivaAP.Client.Patches.Seedos;
 using VivaAP.Client.Patches.Notifications;
 using VivaAP.Client.Patches.Trapping;
+using VivaAP.Client.Patches.Pester;
 
 namespace VivaAP.Client;
 
@@ -59,14 +60,18 @@ public static class Mod
                     return 0;
                 }
 
+                bool suppressPester = Patch_PesterAdmission.ReadEnabled();
                 PatchManager.Start(
                     [.. SeedosPatches.Create(), new Patch_SeedBagAdmission(), new Patch_SeedBagMembership(),
                         new Patch_SeedBagEligibility(),
                         new Patch_MainMenuSetup(), new Patch_MainMenuSelection(), new Patch_MainMenuPresentation(),
-                        new Patch_CoinRewards(), .. NotificationNative.Create(), .. UniversalBait.Create()],
+                        new Patch_CoinRewards(), .. NotificationNative.Create(), .. UniversalBait.Create(),
+                        new Patch_PesterAdmission(suppressPester)],
                     [.. SeedosPatches.Dependencies, .. Patch_SeedBagEligibility.Dependencies,
                         .. MainMenuAvailability.Dependencies, Patch_CoinRewards.Credit, .. UniversalBait.Dependencies]
                 );
+                // Emitted only after the native API successfully registers the complete patch set.
+                LogUtility.Info($"[PesterAdmission] Registered entry=823F8748 suppression={(suppressPester ? "enabled" : "disabled")} deniedTotal=0");
                 NativeNotifications.Start();
 
                 // Register the hooks from each feature's observer
