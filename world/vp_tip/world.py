@@ -72,7 +72,7 @@ class TIPWorld(World):
         if self.resolved_starting_pinata is None:
             choice = self.options.starting_pinata.current_key
             self.resolved_starting_pinata = (
-                self.random.choice(tuple(STARTER_TAGS)) if choice == "random" else choice
+                self.random.choice(tuple(STARTER_TAGS)) if choice == "random-vanilla" else choice
             )
 
     def create_regions(self) -> None:

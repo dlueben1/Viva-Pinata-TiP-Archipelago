@@ -61,7 +61,7 @@ from worlds.vp_tip.options import TIPOptions, Goals, ProfessorPester, StartingPi
 from worlds.vp_tip.world import TIPWorld
 
 
-def make_world(goal=20, seed=1, items=True, pester="disable", starter="random"):
+def make_world(goal=20, seed=1, items=True, pester="disable", starter="random-vanilla"):
     mw = MultiWorld(1)
     mw.game[1] = TIPWorld.game
     mw.player_name = {1: "XP integration"}
@@ -358,8 +358,12 @@ class StarterIntegration(unittest.TestCase):
             "syrupent": 54, "fudgehog": 58, "bunnycomb": 96}
 
     def test_yaml_and_resolution(self):
-        self.assertEqual(StartingPinata.from_any(StartingPinata.default).current_key, "random")
-        self.assertEqual(set(StartingPinata.options), {"none", "random", *self.tags})
+        self.assertEqual(StartingPinata.from_any(StartingPinata.default).current_key, "random-vanilla")
+        self.assertEqual(set(StartingPinata.options), {"none", "random-vanilla", *self.tags})
+        from unittest.mock import patch
+        with patch("Options.random.choice", return_value=StartingPinata.option_none) as roll:
+            self.assertEqual(StartingPinata.from_any("random").current_key, "none")
+            roll.assert_called_once()
         for invalid in ("dragonache", "sour", "choclodocus", "unknown", None, False, 100):
             with self.assertRaises(KeyError):
                 StartingPinata.from_any(invalid)
@@ -371,7 +375,7 @@ class StarterIntegration(unittest.TestCase):
             world = TIPWorld(mw, 1)
             world.options = TIPOptions(**{name: opt.from_any(opt.default)
                                           for name, opt in TIPOptions.type_hints.items()})
-            world.options.starting_pinata = StartingPinata.from_any("random")
+            world.options.starting_pinata = StartingPinata.from_any("random-vanilla")
             before = world.random.getstate()
             expected = world.random.choice(tuple(self.tags))
             after = world.random.getstate()
@@ -397,12 +401,12 @@ class StarterIntegration(unittest.TestCase):
 
     def test_all_choices_fill_and_reachability(self):
         baseline = None
-        for option in ("none", "random", *self.tags):
+        for option in ("none", "random-vanilla", *self.tags):
             with self.subTest(option=option):
                 world, state = make_world(starter=option)
                 mw = world.multiworld
                 species = world.resolved_starting_pinata
-                if option != "random":
+                if option != "random-vanilla":
                     self.assertEqual(species, option)
                 self.assertEqual(world.fill_slot_data()["starting_pinata"],
                                  {"species": species, "tag": self.tags.get(species)})
@@ -553,8 +557,9 @@ class PesterIntegration(unittest.TestCase):
         template = Path(directory, get_file_safe_name(TIPWorld.game) + ".yaml").read_text(encoding="utf-8-sig")
         self.assertIn("professor_pester:", template)
         self.assertIn("starting_pinata:", template)
-        for name in ("random", "none", *StarterIntegration.tags):
-            self.assertIn(f"{name}: {50 if name == 'random' else 0}", template.split("starting_pinata:")[1])
+        self.assertNotIn("    random:", template.split("starting_pinata:")[1].split("\n  #")[0])
+        for name in ("random-vanilla", "none", *StarterIntegration.tags):
+            self.assertIn(f"{name}: {50 if name == 'random-vanilla' else 0}", template.split("starting_pinata:")[1])
         for name in ("vanilla:", "shuffle:", "disable:"):
             self.assertIn(name, template)
 
