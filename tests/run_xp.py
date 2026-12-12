@@ -10,10 +10,12 @@ No CollectionState, Rule Builder, event sweep, or fill implementation is mocked.
 import argparse
 import csv
 import hashlib
+import importlib.util
 import json
 import sys
 import types
 import unittest
+import zipfile
 from collections import Counter
 from pathlib import Path
 
@@ -27,6 +29,15 @@ archive = ROOT / "dist/vp_tip.apworld"
 if (ap / "lib/library.zip").exists():
     sys.path[:0] = [str(ap / "lib/library.zip"), str(ap / "lib")]
     world_paths = [str(ap / "lib/library.zip/worlds"), str(ap / "lib/worlds")]
+    # Frozen Windows AP stores this submodule as a dotted filename beside library.zip.
+    for suffix in importlib.machinery.EXTENSION_SUFFIXES:
+        extension = ap / "lib" / ("bsdiff4.core" + suffix)
+        if extension.exists():
+            spec = importlib.util.spec_from_file_location("bsdiff4.core", extension)
+            module = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(module)
+            sys.modules["bsdiff4.core"] = module
+            break
 else:
     sys.path.insert(0, str(ap))
     world_paths = [str(ap / "worlds")]
@@ -46,11 +57,11 @@ from worlds.vp_tip.locations import award_locations, award_location_names, plant
 from worlds.vp_tip.logic.events.event_fertilizer import FERTILIZERS, compatible_fertilizer
 from worlds.vp_tip.logic.events.event_xp import MODELED_XP_TOTAL, xp_coverage
 from worlds.vp_tip.logic.xp import XP, GardenerLevel, collected_xp, xp_for_level
-from worlds.vp_tip.options import TIPOptions, Goals, ProfessorPester
+from worlds.vp_tip.options import TIPOptions, Goals, ProfessorPester, StartingPinata
 from worlds.vp_tip.world import TIPWorld
 
 
-def make_world(goal=20, seed=1, items=True, pester="disable"):
+def make_world(goal=20, seed=1, items=True, pester="disable", starter="random"):
     mw = MultiWorld(1)
     mw.game[1] = TIPWorld.game
     mw.player_name = {1: "XP integration"}
@@ -63,6 +74,7 @@ def make_world(goal=20, seed=1, items=True, pester="disable"):
     })
     world.options.goals = Goals({"reach_gardener_level": goal})
     world.options.professor_pester = ProfessorPester.from_any(pester)
+    world.options.starting_pinata = StartingPinata.from_any(starter)
     world.generate_early()
     world.create_regions()
     world.set_rules()
@@ -341,6 +353,104 @@ class XPIntegration(unittest.TestCase):
                           f"XP={collected_xp(state, 1)}, remaining={len(remaining)}", flush=True)
 
 
+class StarterIntegration(unittest.TestCase):
+    tags = {"raisant": 3, "pretztail": 43, "lickatoad": 44,
+            "syrupent": 54, "fudgehog": 58, "bunnycomb": 96}
+
+    def test_yaml_and_resolution(self):
+        self.assertEqual(StartingPinata.from_any(StartingPinata.default).current_key, "random")
+        self.assertEqual(set(StartingPinata.options), {"none", "random", *self.tags})
+        for invalid in ("dragonache", "sour", "choclodocus", "unknown", None, False, 100):
+            with self.assertRaises(KeyError):
+                StartingPinata.from_any(invalid)
+        # Compare to a single uniform draw from the actual seeded player RNG.
+        seen = set()
+        for seed in range(32):
+            mw = MultiWorld(1)
+            mw.set_seed(seed)
+            world = TIPWorld(mw, 1)
+            world.options = TIPOptions(**{name: opt.from_any(opt.default)
+                                          for name, opt in TIPOptions.type_hints.items()})
+            world.options.starting_pinata = StartingPinata.from_any("random")
+            before = world.random.getstate()
+            expected = world.random.choice(tuple(self.tags))
+            after = world.random.getstate()
+            world.random.setstate(before)
+            world.generate_early()
+            world.generate_early()
+            self.assertEqual(world.resolved_starting_pinata, expected)
+            self.assertEqual(world.random.getstate(), after)
+            seen.add(expected)
+        self.assertEqual(seen, set(self.tags))
+        self.assertEqual(make_world(seed=42)[0].fill_slot_data(), make_world(seed=42)[0].fill_slot_data())
+
+    def check_output(self, world):
+        directory = ROOT / "dist/patch-fixtures"
+        directory.mkdir(parents=True, exist_ok=True)
+        world.generate_output(str(directory))
+        path = directory / (world.multiworld.get_out_file_name_base(world.player) + ".aptip")
+        with zipfile.ZipFile(path) as archive:
+            session = json.loads(archive.read("session.json"))
+        self.assertEqual(session["slot"], world.multiworld.get_player_name(world.player))
+        self.assertEqual(session["configuration"], {k: v for k, v in world.fill_slot_data().items()
+                                                    if k != "reach_gardener_level"})
+
+    def test_all_choices_fill_and_reachability(self):
+        baseline = None
+        for option in ("none", "random", *self.tags):
+            with self.subTest(option=option):
+                world, state = make_world(starter=option)
+                mw = world.multiworld
+                species = world.resolved_starting_pinata
+                if option != "random":
+                    self.assertEqual(species, option)
+                self.assertEqual(world.fill_slot_data()["starting_pinata"],
+                                 {"species": species, "tag": self.tags.get(species)})
+                # Pre-starter catalog, classifications and full level-20 pool.
+                entries = [sorted((n, i.code, i.classification.value) for n, i in all_items.items()),
+                           sorted(world.location_name_to_id.items()),
+                           sorted((i.name, i.code, i.classification.value) for i in mw.itempool)]
+                self.assertEqual(hashlib.sha256(json.dumps(entries, separators=(",", ":")).encode()).hexdigest(),
+                                 "c396b60852ab1a8e0a6b47bee3da5d220eed47099bd9bb60decda69e64ad0aa5")
+                distribute_items_restrictive(mw)
+                self.assertFalse(mw.get_unfilled_locations())
+                remaining = {loc for loc in mw.get_filled_locations() if loc.address is not None}
+                spheres = []
+                while remaining:
+                    state.sweep_for_advancements()
+                    sphere = {loc for loc in remaining if loc.can_reach(state)}
+                    if not sphere:
+                        break
+                    spheres.append((sorted(loc.name for loc in sphere), collected_xp(state, 1), mw.has_beaten_game(state)))
+                    for loc in sphere:
+                        state.collect(loc.item, prevent_sweep=True, location=loc)
+                    remaining -= sphere
+                state.sweep_for_advancements()
+                self.assertTrue(mw.has_beaten_game(state))
+                self.assertEqual(collected_xp(state, 1), MODELED_XP_TOTAL)
+                if baseline is None:
+                    baseline = spheres
+                self.assertEqual(spheres, baseline)
+                self.check_output(world)
+                self.assertEqual(world.resolved_starting_pinata, species)
+
+    def test_slot_isolation(self):
+        mw = MultiWorld(2)
+        mw.set_seed(17)
+        mw.player_name = {1: "Full Pen", 2: "Empty Pen"}
+        for player, option in enumerate(("pretztail", "none"), 1):
+            mw.game[player] = TIPWorld.game
+            world = mw.worlds[player] = TIPWorld(mw, player)
+            world.options = TIPOptions(**{name: opt.from_any(opt.default)
+                                          for name, opt in TIPOptions.type_hints.items()})
+            world.options.starting_pinata = StartingPinata.from_any(option)
+            world.generate_early()
+        for player, option in enumerate(("pretztail", "none"), 1):
+            world = mw.worlds[player]
+            self.assertEqual(world.fill_slot_data()["starting_pinata"]["species"], option)
+            self.check_output(world)
+
+
 class PesterIntegration(unittest.TestCase):
     def test_patch_configuration_round_trip_and_launcher(self):
         import ast
@@ -368,11 +478,16 @@ class PesterIntegration(unittest.TestCase):
         directory.mkdir(parents=True, exist_ok=True)
         for option in (0, 1, 2):
             path = directory / f"option-{option}.aptip"
+            config = {"professor_pester": option, "future_option": "retained"}
+            if option == 1:
+                config["starting_pinata"] = {"species": "none", "tag": None}
+            elif option == 2:
+                config["starting_pinata"] = {"species": "fudgehog", "tag": 58}
             TiPPatch(str(path), player=1, player_name="Offline Player", seed="OfflineSeed",
-                     configuration={"professor_pester": option, "future_option": "retained"}).write()
+                     configuration=config).write()
             parsed = namespace["read_patch"](path)
             self.assertEqual(parsed.player, 1)
-            self.assertEqual(parsed.configuration, {"professor_pester": option, "future_option": "retained"})
+            self.assertEqual(parsed.configuration, config)
             with zipfile.ZipFile(path) as archive:
                 self.assertEqual(json.loads(archive.read("session.json"))["version"], 2)
             app = namespace["TiPLauncher"]()
@@ -393,6 +508,12 @@ class PesterIntegration(unittest.TestCase):
             path = directory / f"legacy-{version}.aptip"
             path.write_text(json.dumps({"version": version, "seed": "Old", "slot": "Player"}))
             self.assertEqual(namespace["read_patch"](path).configuration["professor_pester"], 2)
+            self.assertNotIn("starting_pinata", namespace["read_patch"](path).configuration)
+        for bad in (None, 3, {}, {"species": "none"}, {"species": "none", "tag": 0},
+                    {"species": "random", "tag": 3}, {"species": "raisant", "tag": 3.0},
+                    {"species": "raisant", "tag": 58}):
+            with self.assertRaises(ValueError):
+                normalize_configuration({"starting_pinata": bad})
         for invalid in (None, [], {"professor_pester": True}, {"professor_pester": 3}):
             path = directory / "invalid.aptip"
             path.write_text(json.dumps({"version": 2, "seed": "Bad", "slot": "Player", "configuration": invalid}))
@@ -423,13 +544,17 @@ class PesterIntegration(unittest.TestCase):
 
     def test_option_template(self):
         from Options import generate_yaml_templates
-        from Utils import get_file_safe_name
+        from Utils import get_file_safe_name, local_path
         from worlds.AutoWorld import AutoWorldRegister
         worlds.AutoWorldRegister = AutoWorldRegister
+        local_path.cached_path = str(ap)  # AP's data/options.yaml lives beside the installed core.
         directory = ROOT / "dist" / "templates"
         generate_yaml_templates(directory)
         template = Path(directory, get_file_safe_name(TIPWorld.game) + ".yaml").read_text(encoding="utf-8-sig")
         self.assertIn("professor_pester:", template)
+        self.assertIn("starting_pinata:", template)
+        for name in ("random", "none", *StarterIntegration.tags):
+            self.assertIn(f"{name}: {50 if name == 'random' else 0}", template.split("starting_pinata:")[1])
         for name in ("vanilla:", "shuffle:", "disable:"):
             self.assertIn(name, template)
 

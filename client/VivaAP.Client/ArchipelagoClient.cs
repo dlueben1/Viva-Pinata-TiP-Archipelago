@@ -281,6 +281,7 @@ public static class ArchipelagoClient
                             permanentFailure = true;
                             throw;
                         }
+                        Mod.Starter.CheckServer(login.SlotData);
                         if (!nativeItemsStarted)
                         {
                             NativeStateSynchronizer.Start();

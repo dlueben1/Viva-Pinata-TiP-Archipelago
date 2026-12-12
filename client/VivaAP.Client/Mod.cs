@@ -9,6 +9,7 @@ using VivaAP.Client.Patches.Seedos;
 using VivaAP.Client.Patches.Notifications;
 using VivaAP.Client.Patches.Trapping;
 using VivaAP.Client.Patches.Pester;
+using VivaAP.Client.Patches.StartingPinata;
 
 namespace VivaAP.Client;
 
@@ -20,6 +21,7 @@ public static class Mod
     private static MemoryObserver[] observers = [];
     private static GardenerLevelObserver? gardenerLevels;
     private static bool initialized;
+    internal static StarterConfiguration Starter { get; private set; } = StarterConfiguration.Native;
     public static string GameName => "Viva Pinata: Trouble in Paradise";
 
     /// <summary>
@@ -65,23 +67,34 @@ public static class Mod
                 var localConfiguration = PesterLaunch.Read(
                     PesterLaunch.Endpoint(ArchipelagoClient.Host, ArchipelagoClient.Port.Value),
                     ArchipelagoClient.Seed, ArchipelagoClient.Slot, expectedPlayer,
-                    Environment.GetEnvironmentVariable("AP_WORLD_CONFIG"));
+                    Environment.GetEnvironmentVariable("AP_WORLD_CONFIG"), out var starter);
                 string? userDataRoot = Environment.GetEnvironmentVariable("REX_USER_DATA_ROOT");
                 PesterPolicy.Current.Initialize(localConfiguration, string.IsNullOrWhiteSpace(userDataRoot)
                     ? null : new PesterEntitlementStore(userDataRoot));
+                Starter = starter;
+                var starterPatches = StarterPatch.Create(Starter);
+                foreach (var patch in starterPatches)
+                {
+                    if (NativePatchInterop.IsHookable(patch.Address) != 0) continue;
+                    StarterConfiguration.Warn($"Guest {patch.Address:X8} unavailable. Using native starters instead of {Starter.Species}.");
+                    starterPatches = [];
+                    break;
+                }
 
                 PatchManager.Start(
                     [.. SeedosPatches.Create(), new Patch_SeedBagAdmission(), new Patch_SeedBagMembership(),
                         new Patch_SeedBagEligibility(),
                         new Patch_MainMenuSetup(), new Patch_MainMenuSelection(), new Patch_MainMenuPresentation(),
                         new Patch_CoinRewards(), .. NotificationNative.Create(), .. UniversalBait.Create(),
-                        .. PesterNative.Create()],
+                        .. PesterNative.Create(), .. starterPatches],
                     [.. SeedosPatches.Dependencies, .. Patch_SeedBagEligibility.Dependencies,
                         .. MainMenuAvailability.Dependencies, Patch_CoinRewards.Credit, .. UniversalBait.Dependencies,
                         .. PesterNative.Dependencies]
                 );
                 // Emitted only after the native API successfully registers the complete patch set.
                 LogUtility.Info("[Pester] Registered admission and native cleanup patches with local offline policy.");
+                LogUtility.Info($"[StartingPinata] Local starting_pinata={Starter.Species}, tag={Starter.Tag?.ToString() ?? "n/a"}, " +
+                    $"registered=[{string.Join(", ", starterPatches.Select(p => p.Address.ToString("X8")))}].");
                 NativeNotifications.Start();
 
                 // Register the hooks from each feature's observer

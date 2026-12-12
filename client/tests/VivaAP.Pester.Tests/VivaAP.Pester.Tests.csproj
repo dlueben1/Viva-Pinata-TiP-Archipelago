@@ -5,6 +5,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../../VivaAP.Client/Patches/Pester/*.cs" Link="Pester/%(Filename)%(Extension)" />
+    <Compile Include="../../VivaAP.Client/Patches/StartingPinata/*.cs" Link="StartingPinata/%(Filename)%(Extension)" />
     <Compile Include="../../VivaAP.Client/Patches/MainMenu/Patch_MainMenuSelection.cs" Link="Patch_MainMenuSelection.cs" />
     <Compile Include="../../VivaAP.Client/Patches/MainMenu/MainMenuAvailability.cs" Link="MainMenuAvailability.cs" />
     <Compile Include="../../VivaAP.Client/Patches/Patch.cs" Link="Patch.cs" />

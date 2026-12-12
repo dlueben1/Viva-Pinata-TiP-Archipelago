@@ -6,6 +6,17 @@ from zipfile import ZipFile
 from worlds.Files import APPatch
 
 
+# Stable wire names and retail animal tags, independent of YAML Choice values.
+STARTER_TAGS = {
+    "raisant": 3, "pretztail": 43, "lickatoad": 44,
+    "syrupent": 54, "fudgehog": 58, "bunnycomb": 96,
+}
+
+
+def starter_configuration(species: str) -> dict:
+    return {"species": species, "tag": None if species == "none" else STARTER_TAGS[species]}
+
+
 def normalize_configuration(raw=None) -> dict:
     """Versioned patch options; preserve unknown keys for future client options."""
     if raw is None:
@@ -16,6 +27,17 @@ def normalize_configuration(raw=None) -> dict:
     value = result.setdefault("professor_pester", 2)
     if type(value) is not int or value not in (0, 1, 2):
         raise ValueError("The patch professor_pester option must be 0, 1 or 2.")
+    # Absent on legacy patches. Only an explicit none requests suppression.
+    if "starting_pinata" in result:
+        starter = result["starting_pinata"]
+        if not isinstance(starter, dict) or starter.keys() != {"species", "tag"}:
+            raise ValueError("Patch starting_pinata requires species and tag.")
+        species, tag = starter["species"], starter["tag"]
+        empty = species == "none" and tag is None
+        supported = isinstance(species, str) and type(tag) is int and STARTER_TAGS.get(species) == tag
+        if not (empty or supported):
+            raise ValueError("Unsupported patch starting_pinata species or incorrect retail tag.")
+        result["starting_pinata"] = starter_configuration(species)
     return result
 
 

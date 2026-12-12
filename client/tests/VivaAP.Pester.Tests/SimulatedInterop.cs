@@ -8,6 +8,8 @@ namespace VivaAP.Client.Utils
     {
         internal static readonly List<string> Messages = [];
         internal static bool Throw;
+        internal static readonly System.Collections.Concurrent.ConcurrentQueue<string> Warnings = new();
+        internal static void Warn(string message) => Warnings.Enqueue(message);
         internal static void Info(string message) { if (Throw) throw new Exception("logger unavailable"); Messages.Add(message); }
     }
 }
@@ -30,6 +32,7 @@ namespace VivaAP.Client.Interop
         internal static uint FailGuestAfter;
         internal static bool KeepDepartureState;
         internal static int Writes;
+        internal static Action? Original;
         internal static void Reset(uint entry)
         {
             State = 0; Entry = entry; OriginalCalls = Reads = 0; Viewed = ThrowOriginal = false;
@@ -87,6 +90,7 @@ namespace VivaAP.Client.Interop
                     if ((State & 3) != 0) throw new Exception("double original");
                     State |= 1; OriginalCalls++;
                     if (ThrowOriginal) throw new InvalidOperationException("native original failed");
+                    Original?.Invoke();
                     State |= 8; break;
                 case 8:
                     if ((State & 3) != 0) throw new Exception("double outcome"); State |= 2; break;

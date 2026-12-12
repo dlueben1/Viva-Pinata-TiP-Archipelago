@@ -13,8 +13,8 @@ from .logic.rules import apply_rules
 from worlds.AutoWorld import World, WebWorld
 from Options import OptionGroup
 from BaseClasses import Region
-from .options import TIPOptions, ProfessorPester
-from .patch import TiPPatch
+from .options import TIPOptions, ProfessorPester, StartingPinata
+from .patch import STARTER_TAGS, TiPPatch, starter_configuration
 from .items import (
     TIPItem,
     all_items,
@@ -36,7 +36,7 @@ from .locations import (
 
 
 class TIPWebWorld(WebWorld):
-    option_groups = [OptionGroup("Quality of Life", [ProfessorPester])]
+    option_groups = [OptionGroup("Quality of Life", [ProfessorPester, StartingPinata])]
 
 
 class TIPWorld(World):
@@ -45,6 +45,7 @@ class TIPWorld(World):
 
     options_dataclass = TIPOptions
     options: TIPOptions
+    resolved_starting_pinata: str | None = None
 
     item_name_groups = item_groups
     location_name_groups = {
@@ -66,6 +67,12 @@ class TIPWorld(World):
                 f"Gardener Level {goal} requires {xp_for_level(goal):,} XP, but the "
                 f"modeled award catalog contains only {MODELED_XP_TOTAL:,} XP "
                 "(legendary and trick XP excluded). Choose a reachable goal."
+            )
+
+        if self.resolved_starting_pinata is None:
+            choice = self.options.starting_pinata.current_key
+            self.resolved_starting_pinata = (
+                self.random.choice(tuple(STARTER_TAGS)) if choice == "random" else choice
             )
 
     def create_regions(self) -> None:
@@ -159,12 +166,20 @@ class TIPWorld(World):
 
     # endregion
 
+    def _configuration(self) -> dict:
+        if self.resolved_starting_pinata is None:
+            raise RuntimeError("Starting piñata has not been resolved.")
+        return {
+            "professor_pester": self.options.professor_pester.value,
+            "starting_pinata": starter_configuration(self.resolved_starting_pinata),
+        }
+
     def fill_slot_data(self) -> dict:
         return {
             "reach_gardener_level": self.options.goals.value.get(
                 "reach_gardener_level", 0
             ),
-            "professor_pester": self.options.professor_pester.value,
+            **self._configuration(),
         }
 
     def generate_output(self, output_directory: str) -> None:
@@ -180,5 +195,5 @@ class TIPWorld(World):
             player=self.player,
             player_name=self.multiworld.get_player_name(self.player),
             seed=self.multiworld.seed_name,
-            configuration={"professor_pester": self.options.professor_pester.value},
+            configuration=self._configuration(),
         ).write()

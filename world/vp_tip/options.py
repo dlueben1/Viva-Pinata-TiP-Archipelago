@@ -116,9 +116,43 @@ class ProfessorPester(Choice):
     default = option_disable
 
 
+class StartingPinata(Choice):
+    """Choose the starting resident for every new normal garden in this playthrough.
+
+    Random picks one of the six species with equal odds during generation.
+    None leaves the pen empty. Existing gardens and progression rules are unchanged.
+    """
+
+    display_name = "Starting Piñata"
+    option_random = 0
+    option_none = 1
+    option_raisant = 2
+    option_pretztail = 3
+    option_lickatoad = 4
+    option_syrupent = 5
+    option_fudgehog = 6
+    option_bunnycomb = 7
+    default = option_random
+
+    @classmethod
+    def from_any(cls, data):
+        # Choice stringifies Python None, which would silently empty the pen.
+        if data is None:
+            raise KeyError("Use starting_pinata: none for an empty pen, or random for a species.")
+        return super().from_any(data)
+
+    @classmethod
+    def from_text(cls, text: str):
+        # Choice normally rolls "random" at parse time, including the empty pen.
+        if text.lower() == "random":
+            return cls(cls.option_random)
+        return super().from_text(text)
+
+
 @dataclass
 class TIPOptions(PerGameCommonOptions):
     goals: Goals
     exclude_locations: TIPExcludeLocations
     progression_balancing: TIPProgressionBalancing
     professor_pester: ProfessorPester
+    starting_pinata: StartingPinata
