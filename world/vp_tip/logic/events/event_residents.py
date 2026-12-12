@@ -1,5 +1,5 @@
 from typing import TYPE_CHECKING
-from ..helpers import Ownable
+from rule_builder.rules import CanReachLocation
 from ...items import TIPItem
 from ...locations import TIPLocation
 
@@ -31,17 +31,16 @@ def create_resident_events(world: "TIPWorld") -> None:
         garden.add_event(
             location_name=f"Earn {location}",
             item_name="Species",
-            rule=Ownable(location.removesuffix(" (Resident)")),
+            rule=CanReachLocation(location),
             location_type=TIPLocation,
             item_type=TIPItem,
         )
 
         if "Flutterscotch" in location:
-            color = location.replace(" Flutterscotch (Resident)", "")
             garden.add_event(
                 location_name=f"Earn Unique {location}",
                 item_name="Unique Flutterscotch",
-                rule=Ownable(f"{color} Flutterscotch"),
+                rule=CanReachLocation(location),
                 location_type=TIPLocation,
                 item_type=TIPItem,
             )
@@ -50,7 +49,7 @@ def create_resident_events(world: "TIPWorld") -> None:
             garden.add_event(
                 location_name=f"Earn Arctic {location}",
                 item_name="Arctic Pinata",
-                rule=Ownable(location.removesuffix(" (Resident)")),
+                rule=CanReachLocation(location),
                 location_type=TIPLocation,
                 item_type=TIPItem,
             )

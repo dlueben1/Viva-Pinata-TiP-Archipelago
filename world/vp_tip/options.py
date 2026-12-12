@@ -120,7 +120,8 @@ class StartingPinata(Choice):
     """Choose the starting resident for every new normal garden in this playthrough.
 
     Random-vanilla picks one of the six species with equal odds during generation.
-    None leaves the pen empty. Existing gardens and progression rules are unchanged.
+    None leaves the pen empty. Once Gretchen opens at level 10, logic counts
+    the starting species as available without granting its Resident award.
     """
 
     display_name = "Starting Piñata"

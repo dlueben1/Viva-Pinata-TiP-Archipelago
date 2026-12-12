@@ -1072,7 +1072,7 @@ def get_universal_pinata_rules(world):
         ):
             rules[resident] = CanReachLocation(visit)
 
-        # Romance requires Residency and Home Blueprints
+        # Romance requires ownership and Home Blueprints
         if romance in locations and resident in locations:
             rules[romance] = Ownable(pinata) & Has(get_home_blueprint_name(pinata))
 
@@ -1080,7 +1080,7 @@ def get_universal_pinata_rules(world):
         if "Flutterscotch" in pinata and pinata != "White Flutterscotch":
             append_rule(rules, resident, Ownable("White Flutterscotch"))
 
-        # Variants require Residency
+        # Variants require ownership
         for variant in range(1, 4):
             variant_location = f"{pinata} (Variant #{variant})"
 
@@ -1098,6 +1098,6 @@ def get_universal_pinata_rules(world):
         # Party requires Residency and Candy
         # TODO: Eventually we could factor in other ways to make Pinatas happy...
         if party in locations and resident in locations:
-            rules[party] = Ownable(pinata) & (Has("Joy Candy") | Has("Happy Candy"))
+            rules[party] = CanReachLocation(resident) & (Has("Joy Candy") | Has("Happy Candy"))
 
     return rules

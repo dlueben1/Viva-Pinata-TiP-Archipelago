@@ -1,5 +1,7 @@
-from rule_builder.rules import CanReachLocation, HasAny
+from dataclasses import dataclass
+from rule_builder.rules import CanReachLocation, False_, Has, HasAny, Rule
 from ..data import sour_species
+from .xp import GardenerLevel
 from functools import reduce
 from operator import and_
 
@@ -30,9 +32,25 @@ def get_home_blueprint_name(pinata: str) -> str:
     return f"{pinata} Home Blueprints"
 
 
+@dataclass
+class StartedWith(Rule, game="Viva Pinata: Trouble in Paradise"):
+    """The initial animal is renewable once Gretchen Fetchem opens."""
+
+    pinata: str
+
+    def _instantiate(self, world):
+        starter = world.resolved_starting_pinata
+        if not starter or starter == "none" or self.pinata.lower() != starter:
+            return False_().resolve(world)
+        access = GardenerLevel(10)
+        if getattr(world.multiworld, "generation_is_fake", False):
+            access |= Has(world.glitches_item_name)
+        return access.resolve(world)
+
+
 def Ownable(pinata: str):
-    """Shortcut for checking if a Pinata is ownable."""
-    return CanReachLocation(f"{pinata} (Resident)")
+    """Possession is sufficient even without the Resident award."""
+    return CanReachLocation(f"{pinata} (Resident)") | StartedWith(pinata)
 
 
 def HaveFruit():
@@ -63,5 +81,5 @@ def HaveTourOfSour():
 
     return reduce(
         and_,
-        (Ownable(sour) for sour in sorted(sour_species)),
+        (CanReachLocation(f"{sour} (Resident)") for sour in sorted(sour_species)),
     )

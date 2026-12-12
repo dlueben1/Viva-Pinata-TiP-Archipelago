@@ -56,6 +56,7 @@ from worlds.vp_tip.items import TIPItem, all_items
 from worlds.vp_tip.locations import award_locations, award_location_names, plant_award_locations, plant_seed_names
 from worlds.vp_tip.logic.events.event_fertilizer import FERTILIZERS, compatible_fertilizer
 from worlds.vp_tip.logic.events.event_xp import MODELED_XP_TOTAL, xp_coverage
+from worlds.vp_tip.logic.helpers import StartedWith
 from worlds.vp_tip.logic.xp import XP, GardenerLevel, collected_xp, xp_for_level
 from worlds.vp_tip.options import TIPOptions, Goals, ProfessorPester, StartingPinata
 from worlds.vp_tip.world import TIPWorld
@@ -76,6 +77,7 @@ def make_world(goal=20, seed=1, items=True, pester="disable", starter="random-va
     world.options.professor_pester = ProfessorPester.from_any(pester)
     world.options.starting_pinata = StartingPinata.from_any(starter)
     if slot_data is not None:
+        mw.generation_is_fake = True
         mw.re_gen_passthrough = {world.game: TIPWorld.interpret_slot_data(slot_data)}
     world.generate_early()
     world.create_regions()
@@ -429,7 +431,6 @@ class StarterIntegration(unittest.TestCase):
                 make_world(slot_data=invalid)
 
     def test_all_choices_fill_and_reachability(self):
-        baseline = None
         for option in ("none", "random-vanilla", *self.tags):
             with self.subTest(option=option):
                 world, state = make_world(starter=option)
@@ -448,22 +449,18 @@ class StarterIntegration(unittest.TestCase):
                 distribute_items_restrictive(mw)
                 self.assertFalse(mw.get_unfilled_locations())
                 remaining = {loc for loc in mw.get_filled_locations() if loc.address is not None}
-                spheres = []
                 while remaining:
                     state.sweep_for_advancements()
                     sphere = {loc for loc in remaining if loc.can_reach(state)}
                     if not sphere:
                         break
-                    spheres.append((sorted(loc.name for loc in sphere), collected_xp(state, 1), mw.has_beaten_game(state)))
                     for loc in sphere:
                         state.collect(loc.item, prevent_sweep=True, location=loc)
                     remaining -= sphere
                 state.sweep_for_advancements()
                 self.assertTrue(mw.has_beaten_game(state))
                 self.assertEqual(collected_xp(state, 1), MODELED_XP_TOTAL)
-                if baseline is None:
-                    baseline = spheres
-                self.assertEqual(spheres, baseline)
+                self.assertFalse(remaining)
                 self.check_output(world)
                 self.assertEqual(world.resolved_starting_pinata, species)
 
@@ -482,6 +479,116 @@ class StarterIntegration(unittest.TestCase):
             world = mw.worlds[player]
             self.assertEqual(world.fill_slot_data()["starting_pinata"]["species"], option)
             self.check_output(world)
+
+
+class StarterLogicIntegration(unittest.TestCase):
+    variant_items = {
+        "Raisant": "Sunflower Seeds", "Pretztail": "Water Lily Flower",
+        "Lickatoad": "Gooseberry Seeds", "Syrupent": "Bluebell Seeds",
+        "Fudgehog": "Bluebell Seeds", "Bunnycomb": "Gooseberry Seeds",
+    }
+
+    def test_no_starter_keeps_reachability_unchanged(self):
+        original, normal = make_world(starter="none")
+        tracker, alternative = make_world(slot_data=original.fill_slot_data())
+        alternative.collect(tracker.create_item(tracker.glitches_item_name), prevent_sweep=True)
+        for state in (normal, alternative):
+            for item in ("Gooseberry Seeds", "Radish Seeds", "Bunnycomb Home Blueprints"):
+                give(state, item)
+        for amount in (0, 120):
+            for state in (normal, alternative):
+                give_xp(state, amount)
+                state.sweep_for_advancements()
+            self.assertEqual({loc.name for loc in original.get_locations() if loc.can_reach(normal)},
+                             {loc.name for loc in tracker.get_locations() if loc.can_reach(alternative)})
+            self.assertEqual(collected_xp(normal, 1), collected_xp(alternative, 1))
+
+    def test_starter_gate_and_variant(self):
+        for choice in ("none", "random-vanilla", *StarterIntegration.tags):
+            original, normal = make_world(starter=choice)
+            world, tracker = make_world(slot_data=json.loads(json.dumps(original.fill_slot_data())))
+            species = original.resolved_starting_pinata.capitalize()
+            with self.subTest(choice=choice, species=species):
+                alternative = tracker.copy()
+                alternative.collect(world.create_item(world.glitches_item_name), prevent_sweep=True)
+                for name in self.variant_items:
+                    self.assertEqual(StartedWith(name).resolve(world)(alternative), name == species)
+                for current, state in ((original, normal), (world, tracker)):
+                    give_xp(state, 118)
+                    self.assertFalse(StartedWith(species).resolve(current)(state))
+                    give_xp(state, 2)
+                    for name in self.variant_items:
+                        self.assertEqual(StartedWith(name).resolve(current)(state), name == species)
+                if choice == "none":
+                    self.assertFalse(StartedWith("none").resolve(world)(alternative))
+                    continue
+                for current, state in ((world, alternative), (original, normal), (world, tracker)):
+                    variant = current.get_location(f"{species} (Variant #1)")
+                    self.assertFalse(variant.can_reach(state))
+                    give(state, self.variant_items[species])
+                    self.assertTrue(variant.can_reach(state))
+                    give(state, "Joy Candy")
+                    for award in ("Visit", "Resident", "Sent to Party"):
+                        self.assertFalse(current.get_location(f"{species} ({award})").can_reach(state))
+
+    def test_bunnycomb_requirements(self):
+        world, state = make_world(starter="bunnycomb")
+        romance = world.get_location("Bunnycomb (Romance)")
+        master = world.get_location("Bunnycomb (Master Romancer)")
+        for natural in (True, False):
+            for radish in (True, False):
+                for home in (True, False):
+                    with self.subTest(natural=natural, radish=radish, home=home):
+                        current = state.copy()
+                        if natural:
+                            give(current, "Carrot Seeds")
+                        else:
+                            give_xp(current, 120)
+                        if radish:
+                            give(current, "Radish Seeds")
+                        if home:
+                            give(current, "Bunnycomb Home Blueprints")
+                        self.assertEqual(romance.can_reach(current), radish and home)
+                        self.assertEqual(master.can_reach(current), radish and home)
+                        self.assertEqual(world.get_location("Bunnycomb (Resident)").can_reach(current), natural)
+
+    def test_opportunistic_sweep_is_isolated(self):
+        slot = make_world(starter="bunnycomb")[0].fill_slot_data()
+        world, normal = make_world(slot_data=slot)
+        for item in ("Gooseberry Seeds", "Radish Seeds", "Bunnycomb Home Blueprints"):
+            give(normal, item)
+        normal.sweep_for_advancements()
+        before = collected_xp(normal, 1)
+        self.assertLess(before, xp_for_level(10))
+        alternative = normal.copy()
+        alternative.collect(world.create_item(world.glitches_item_name), prevent_sweep=True)
+        alternative.sweep_for_advancements()
+        self.assertGreater(collected_xp(alternative, 1), before)
+        for name in ("Bunnycomb (Variant #1)", "Bunnycomb (Romance)", "Bunnycomb (Master Romancer)",
+                     "Pretztail (Visit)", "Pretztail (Resident)"):
+            self.assertTrue(world.get_location(name).can_reach(alternative))
+            self.assertFalse(world.get_location(name).can_reach(normal))
+            self.assertIn(world.get_location("XP - " + name), alternative.advancements)
+            self.assertNotIn(world.get_location("XP - " + name), normal.advancements)
+        self.assertIn(world.get_location("Earn Bunnycomb (Master Romancer)"), alternative.advancements)
+        self.assertIn(world.get_location("Earn Pretztail (Resident)"), alternative.advancements)
+        for event in ("Earn Bunnycomb (Resident)", "XP - Bunnycomb (Visit)", "XP - Bunnycomb (Resident)"):
+            self.assertNotIn(world.get_location(event), alternative.advancements)
+        normal.sweep_for_advancements()
+        self.assertEqual(collected_xp(normal, 1), before)
+        self.assertFalse(normal.has(world.glitches_item_name, 1))
+
+    def test_normal_generation_cannot_use_opportunistic_logic(self):
+        world, state = make_world(starter="bunnycomb")
+        name = world.glitches_item_name
+        self.assertNotIn(name, world.item_name_to_id)
+        self.assertNotIn(name, {item.name for item in world.multiworld.get_items()})
+        with self.assertRaises(KeyError):
+            world.create_item(name)
+        give(state, name)
+        give(state, "Gooseberry Seeds")
+        self.assertFalse(world.get_location("Bunnycomb (Variant #1)").can_reach(state))
+        self.assertFalse(world.get_location("Pretztail (Visit)").can_reach(state))
 
 
 class PesterIntegration(unittest.TestCase):

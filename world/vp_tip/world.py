@@ -12,7 +12,7 @@ from .logic.xp import GardenerLevel, xp_for_level
 from .logic.rules import apply_rules
 from worlds.AutoWorld import World, WebWorld
 from Options import OptionGroup
-from BaseClasses import Region
+from BaseClasses import ItemClassification, Region
 from .options import TIPOptions, ProfessorPester, StartingPinata
 from .patch import STARTER_TAGS, TiPPatch, starter_configuration
 from .universal_tracker import restore_slot
@@ -64,6 +64,7 @@ class TIPWorld(World):
     # region Universal Tracker Support
 
     ut_can_gen_without_yaml = True
+    glitches_item_name = "Opportunistic Logic"
 
     @staticmethod
     def interpret_slot_data(slot_data: dict) -> dict:
@@ -137,6 +138,8 @@ class TIPWorld(World):
 
     def create_item(self, name: str) -> TIPItem:
         """Creates an item instance based on its name"""
+        if name == self.glitches_item_name and getattr(self.multiworld, "generation_is_fake", False):
+            return TIPItem(name, ItemClassification.progression, None, self.player)
         data = all_items[name]
         return TIPItem(name, data.classification, data.code, self.player)
 
