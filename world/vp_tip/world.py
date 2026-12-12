@@ -15,6 +15,7 @@ from Options import OptionGroup
 from BaseClasses import Region
 from .options import TIPOptions, ProfessorPester, StartingPinata
 from .patch import STARTER_TAGS, TiPPatch, starter_configuration
+from .universal_tracker import restore_slot
 from .items import (
     TIPItem,
     all_items,
@@ -60,7 +61,23 @@ class TIPWorld(World):
         name: data.code for name, data in all_items.items() if data.code is not None
     }
 
+    # region Universal Tracker Support
+
+    ut_can_gen_without_yaml = True
+
+    @staticmethod
+    def interpret_slot_data(slot_data: dict) -> dict:
+        if not slot_data:
+            raise ValueError("Cannot track TiP without slot data.")
+        return slot_data
+
+    # endregion
+
     def generate_early(self) -> None:
+        passthrough = getattr(self.multiworld, "re_gen_passthrough", None)
+        if passthrough and self.game in passthrough:
+            restore_slot(self, passthrough[self.game])
+
         goal = self.options.goals.value.get("reach_gardener_level", 0)
         if goal and xp_for_level(goal) > MODELED_XP_TOTAL:
             raise ValueError(
@@ -176,6 +193,7 @@ class TIPWorld(World):
 
     def fill_slot_data(self) -> dict:
         return {
+            "starting_pinata_option": self.options.starting_pinata.value,
             "reach_gardener_level": self.options.goals.value.get(
                 "reach_gardener_level", 0
             ),

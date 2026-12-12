@@ -61,7 +61,7 @@ from worlds.vp_tip.options import TIPOptions, Goals, ProfessorPester, StartingPi
 from worlds.vp_tip.world import TIPWorld
 
 
-def make_world(goal=20, seed=1, items=True, pester="disable", starter="random-vanilla"):
+def make_world(goal=20, seed=1, items=True, pester="disable", starter="random-vanilla", slot_data=None):
     mw = MultiWorld(1)
     mw.game[1] = TIPWorld.game
     mw.player_name = {1: "XP integration"}
@@ -75,6 +75,8 @@ def make_world(goal=20, seed=1, items=True, pester="disable", starter="random-va
     world.options.goals = Goals({"reach_gardener_level": goal})
     world.options.professor_pester = ProfessorPester.from_any(pester)
     world.options.starting_pinata = StartingPinata.from_any(starter)
+    if slot_data is not None:
+        mw.re_gen_passthrough = {world.game: TIPWorld.interpret_slot_data(slot_data)}
     world.generate_early()
     world.create_regions()
     world.set_rules()
@@ -397,7 +399,34 @@ class StarterIntegration(unittest.TestCase):
             session = json.loads(archive.read("session.json"))
         self.assertEqual(session["slot"], world.multiworld.get_player_name(world.player))
         self.assertEqual(session["configuration"], {k: v for k, v in world.fill_slot_data().items()
-                                                    if k != "reach_gardener_level"})
+                                                    if k in ("starting_pinata", "professor_pester")})
+
+    def test_tracker_round_trip(self):
+        self.assertTrue(TIPWorld.ut_can_gen_without_yaml)
+        for i, starter in enumerate(("none", *self.tags, "random-vanilla", "random-vanilla")):
+            with self.subTest(starter=starter, seed=i):
+                original, _ = make_world((0, 2, 194)[i % 3], i, starter=starter, pester=i % 3)
+                slot = json.loads(json.dumps(original.fill_slot_data()))
+                tracker, _ = make_world(seed=100, slot_data=slot)
+                self.assertEqual(tracker.fill_slot_data(), slot)
+                self.assertEqual(tracker.resolved_starting_pinata, original.resolved_starting_pinata)
+                self.assertEqual([(l.name, l.address) for l in original.multiworld.get_locations()],
+                                 [(l.name, l.address) for l in tracker.multiworld.get_locations()])
+                self.assertEqual(Counter(i.name for i in original.multiworld.itempool),
+                                 Counter(i.name for i in tracker.multiworld.itempool))
+
+    def test_tracker_legacy_and_invalid_slots(self):
+        slot = make_world(seed=42)[0].fill_slot_data()
+        del slot["starting_pinata_option"]
+        tracker, _ = make_world(slot_data=slot)
+        self.assertEqual(tracker.resolved_starting_pinata, slot["starting_pinata"]["species"])
+        for key in slot:
+            with self.assertRaises(ValueError):
+                make_world(slot_data={k: v for k, v in slot.items() if k != key})
+        for invalid in ({}, dict(slot, starting_pinata_option=StartingPinata.option_none),
+                        dict(slot, starting_pinata={"species": "raisant", "tag": 96})):
+            with self.assertRaises(ValueError):
+                make_world(slot_data=invalid)
 
     def test_all_choices_fill_and_reachability(self):
         baseline = None
