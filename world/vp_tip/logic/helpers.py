@@ -1,7 +1,6 @@
 from dataclasses import dataclass
 from rule_builder.rules import CanReachLocation, False_, Has, HasAny, Rule
 from ..data import sour_species
-from .xp import GardenerLevel
 from functools import reduce
 from operator import and_
 
@@ -42,7 +41,7 @@ class StartedWith(Rule, game="Viva Pinata: Trouble in Paradise"):
         starter = world.resolved_starting_pinata
         if not starter or starter == "none" or self.pinata.lower() != starter:
             return False_().resolve(world)
-        access = GardenerLevel(10)
+        access = Has("Gretchen Fetchem")
         if getattr(world.multiworld, "generation_is_fake", False):
             access |= Has(world.glitches_item_name)
         return access.resolve(world)

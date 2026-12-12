@@ -3,6 +3,7 @@ from pathlib import Path
 from .logic.events.event_master_romancer import create_master_romancer_events
 from .logic.events.event_tools import create_tool_events
 from .logic.events.event_bart import create_bart_events
+from .logic.events.event_gretchen import create_gretchen_events
 from .logic.events.event_residents import create_resident_events
 from .logic.events.events_arfur import create_arfur_events
 from .logic.events.event_fertilizer import create_fertilizer_events
@@ -117,6 +118,7 @@ class TIPWorld(World):
 
         # Build all Event items
         create_bart_events(self)
+        create_gretchen_events(self)
         create_resident_events(self)
         create_master_romancer_events(self)
         create_tool_events(self)
@@ -197,6 +199,7 @@ class TIPWorld(World):
     def fill_slot_data(self) -> dict:
         return {
             "starting_pinata_option": self.options.starting_pinata.value,
+            "exclude_locations": sorted(self.options.exclude_locations.value),
             "reach_gardener_level": self.options.goals.value.get(
                 "reach_gardener_level", 0
             ),

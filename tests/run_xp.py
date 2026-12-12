@@ -417,10 +417,44 @@ class StarterIntegration(unittest.TestCase):
                 self.assertEqual(Counter(i.name for i in original.multiworld.itempool),
                                  Counter(i.name for i in tracker.multiworld.itempool))
 
+    def test_tracker_exclusions(self):
+        world, _ = make_world()
+        for excluded in (set(), {"Bunnycomb (Visit)", "Raisant (Resident)"}):
+            world.options.exclude_locations.value = excluded
+            slot = json.loads(json.dumps(world.fill_slot_data()))
+            self.assertEqual(slot["exclude_locations"], sorted(excluded))
+            tracker, _ = make_world(slot_data=slot)
+            self.assertEqual(tracker.options.exclude_locations.value, excluded)
+
+    def test_tracker_version(self):
+        from unittest.mock import patch
+
+        tracker = types.ModuleType("worlds.tracker")
+        tracker.UT_VERSION = "v0.2.26"
+        with patch.dict(sys.modules, {"worlds.tracker": tracker}):
+            slot = make_world()[0].fill_slot_data()
+            with self.assertRaisesRegex(RuntimeError, "v0.3.9.*v0.2.26.*tracker.apworld"):
+                make_world(slot_data=slot)
+
+            class TrackerException(Exception):
+                def __init__(self, *, message):
+                    super().__init__(message)
+
+            tracker.TrackerException = TrackerException
+            tracker.UT_VERSION = "v0.3.8"
+            tracker.UT_VERSION_TUPLE = (0, 3, 8)
+            with self.assertRaisesRegex(TrackerException, "v0.3.9.*v0.3.8"):
+                make_world(slot_data=slot)
+            for version in ((0, 3, 9), (0, 3, 10), (0, 4, 0)):
+                tracker.UT_VERSION_TUPLE = version
+                make_world(slot_data=slot)
+
     def test_tracker_legacy_and_invalid_slots(self):
         slot = make_world(seed=42)[0].fill_slot_data()
         del slot["starting_pinata_option"]
+        del slot["exclude_locations"]
         tracker, _ = make_world(slot_data=slot)
+        self.assertEqual(tracker.options.exclude_locations.value, {"Master Romancer Awards"})
         self.assertEqual(tracker.resolved_starting_pinata, slot["starting_pinata"]["species"])
         for key in slot:
             with self.assertRaises(ValueError):
@@ -515,8 +549,14 @@ class StarterLogicIntegration(unittest.TestCase):
                     self.assertEqual(StartedWith(name).resolve(world)(alternative), name == species)
                 for current, state in ((original, normal), (world, tracker)):
                     give_xp(state, 118)
+                    unlock = current.get_location("Unlock Gretchen")
+                    state.sweep_for_advancements(locations=[unlock])
+                    self.assertFalse(state.has("Gretchen Fetchem", 1))
                     self.assertFalse(StartedWith(species).resolve(current)(state))
                     give_xp(state, 2)
+                    self.assertFalse(StartedWith(species).resolve(current)(state))
+                    state.sweep_for_advancements(locations=[unlock])
+                    self.assertTrue(state.has("Gretchen Fetchem", 1))
                     for name in self.variant_items:
                         self.assertEqual(StartedWith(name).resolve(current)(state), name == species)
                 if choice == "none":
@@ -544,6 +584,7 @@ class StarterLogicIntegration(unittest.TestCase):
                             give(current, "Carrot Seeds")
                         else:
                             give_xp(current, 120)
+                            current.sweep_for_advancements(locations=[world.get_location("Unlock Gretchen")])
                         if radish:
                             give(current, "Radish Seeds")
                         if home:

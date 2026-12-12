@@ -58,6 +58,11 @@
 > [!WARNING]
 > The game will still run normally if you launch it directly, but the Archipelago Mod activates **only** if you launch the game through your Archipelago Launcher!
 
+## Universal Tracker
+
+Optional YAML-less tracking requires [Universal Tracker v0.3.9 or newer](https://github.com/FarisTheAncient/Archipelago/releases/latest).
+Install `tracker.apworld` alongside the TiP APWorld, restart Archipelago, and connect Universal Tracker to your slot. You can generate and play seeds without installing the tracker.
+
 ## Gameplay
 
 - There are in-game notifications when receiving/sending AP Items
