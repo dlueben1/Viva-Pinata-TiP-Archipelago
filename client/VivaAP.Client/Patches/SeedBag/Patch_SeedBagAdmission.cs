@@ -24,7 +24,7 @@ internal sealed class Patch_SeedBagAdmission : Patch
                 var seed = GameUtility.ShopSeedLookupTable.Values.FirstOrDefault(item => item.NativeTag == tag);
                 if (seed != null)
                 {
-                    bool received = ArchipelagoClient.ReceivedItems.Any(item =>
+                    bool received = Mod.Tutorial.OwnsSeed(seed.NativeTag) || ArchipelagoClient.ReceivedItems.Any(item =>
                         item.ItemId >= (long)APItemType.Seed &&
                         item.ItemId < (long)APItemType.Accessory &&
                         item.ItemDisplayName == seed.DisplayName);

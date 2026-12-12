@@ -26,7 +26,6 @@ public static class ArchipelagoClient
     private static Task? connectionTask;
     private static TaskCompletionSource<bool>? firstLogin;
     private static (string Host, int Port, string Slot, string? Password)? parameters;
-    private static bool nativeItemsStarted;
     private static volatile ArchipelagoSession? session;
     private static IReadOnlyList<ItemInfo> receivedItems = Array.Empty<ItemInfo>();
 
@@ -66,7 +65,8 @@ public static class ArchipelagoClient
         }
     }
 
-    public static bool HasReceivedItem(long itemId) => ReceivedItems.Any(item => item.ItemId == itemId);
+    public static bool HasReceivedItem(long itemId) =>
+        Mod.Tutorial.Owns(itemId) || ReceivedItems.Any(item => item.ItemId == itemId);
 
     /// <summary>Starts one background connection lifetime. Concurrent callers share its first login.</summary>
     public static Task<bool> ConnectAsync(string host, int port, string slot, string? password = null)
@@ -274,6 +274,9 @@ public static class ArchipelagoClient
                         cancel.ThrowIfCancellationRequested();
                         try
                         {
+                            if (Mod.Tutorial.Enabled != null && login.Slot != Mod.ExpectedPlayer)
+                                throw new InvalidDataException("Managed tutorial session belongs to a different AP slot.");
+                            Mod.Tutorial.CheckServer(login.SlotData);
                             pester.Activate(new PesterSlot(PesterLaunch.Endpoint(host, port), room.SeedName, login.Team, login.Slot), login.SlotData);
                         }
                         catch (InvalidDataException)
@@ -282,11 +285,7 @@ public static class ArchipelagoClient
                             throw;
                         }
                         Mod.Starter.CheckServer(login.SlotData);
-                        if (!nativeItemsStarted)
-                        {
-                            NativeStateSynchronizer.Start();
-                            nativeItemsStarted = true;
-                        }
+                        NativeStateSynchronizer.Start();
                         // Only expose a replacement after validating the room and slot. Retain
                         // the old snapshot while the new session's item history catches up.
                         _ = ReceivedItems;

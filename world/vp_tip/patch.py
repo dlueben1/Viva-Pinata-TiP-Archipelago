@@ -6,6 +6,10 @@ from zipfile import ZipFile
 from worlds.Files import APPatch
 
 
+# The only permanent entitlements carried offline by this configuration.
+TUTORIAL_ITEMS = {103: "Bispotti Home Blueprints", 412: "Daisy Seeds", 430: "Poppy Seeds"}
+
+
 # Stable wire names and retail animal tags, independent of YAML Choice values.
 STARTER_TAGS = {
     "raisant": 3, "pretztail": 43, "lickatoad": 44,
@@ -24,6 +28,14 @@ def normalize_configuration(raw=None) -> dict:
     if not isinstance(raw, dict):
         raise ValueError("The patch gameplay configuration must be an object.")
     result = dict(raw)
+    if "tutorial" in result or "tutorial_start_items" in result:
+        enabled = result.get("tutorial")
+        starts = result.get("tutorial_start_items")
+        if (type(enabled) is not bool or not isinstance(starts, list)
+                or any(type(i) is not int or i not in TUTORIAL_ITEMS for i in starts)
+                or starts != sorted(set(starts))
+                or (enabled and starts != list(TUTORIAL_ITEMS))):
+            raise ValueError("Invalid tutorial policy or starting entitlements.")
     value = result.setdefault("professor_pester", 2)
     if type(value) is not int or value not in (0, 1, 2):
         raise ValueError("The patch professor_pester option must be 0, 1 or 2.")
@@ -55,6 +67,7 @@ class TiPPatch(APPatch):
         super().write_contents(opened_zipfile)
         opened_zipfile.writestr(
             "session.json",
-            json.dumps({"version": 2, "seed": self.seed, "slot": self.player_name,
+            json.dumps({"version": 3 if "tutorial" in self.configuration else 2,
+                        "seed": self.seed, "slot": self.player_name,
                         "configuration": self.configuration}),
         )

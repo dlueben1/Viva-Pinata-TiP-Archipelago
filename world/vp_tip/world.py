@@ -14,8 +14,8 @@ from .logic.rules import apply_rules
 from worlds.AutoWorld import World, WebWorld
 from Options import OptionGroup
 from BaseClasses import ItemClassification, Region
-from .options import TIPOptions, ProfessorPester, StartingPinata
-from .patch import STARTER_TAGS, TiPPatch, starter_configuration
+from .options import TIPOptions, ProfessorPester, StartingPinata, Tutorial
+from .patch import STARTER_TAGS, TUTORIAL_ITEMS, TiPPatch, starter_configuration
 from .universal_tracker import restore_slot
 from .items import (
     TIPItem,
@@ -38,7 +38,7 @@ from .locations import (
 
 
 class TIPWebWorld(WebWorld):
-    option_groups = [OptionGroup("Quality of Life", [ProfessorPester, StartingPinata])]
+    option_groups = [OptionGroup("Quality of Life", [ProfessorPester, StartingPinata, Tutorial])]
 
 
 class TIPWorld(World):
@@ -48,6 +48,9 @@ class TIPWorld(World):
     options_dataclass = TIPOptions
     options: TIPOptions
     resolved_starting_pinata: str | None = None
+    # None is reserved for tracker reconstruction of a pre-policy slot.
+    tutorial_enabled: bool | None = None
+    tutorial_starts: tuple[int, ...] = ()
 
     item_name_groups = item_groups
     location_name_groups = {
@@ -79,6 +82,21 @@ class TIPWorld(World):
         passthrough = getattr(self.multiworld, "re_gen_passthrough", None)
         if passthrough and self.game in passthrough:
             restore_slot(self, passthrough[self.game])
+        elif self.tutorial_enabled is None:
+            self.tutorial_enabled = bool(self.options.tutorial.value)
+            inventory = self.options.start_inventory.value
+            self.tutorial_starts = tuple(
+                code for code, name in TUTORIAL_ITEMS.items()
+                if self.tutorial_enabled or inventory.get(name, 0) > 0
+            )
+            # AP processes start_inventory after generate_early. These are unique
+            # entitlements, even if the YAML requested multiple copies.
+            for code in self.tutorial_starts:
+                name = TUTORIAL_ITEMS[code]
+                if self.item_name_to_id[name] != code:
+                    raise ValueError(f"Tutorial item ID changed for {name}.")
+                if name in inventory:
+                    inventory[name] = 1
 
         goal = self.options.goals.value.get("reach_gardener_level", 0)
         if goal and xp_for_level(goal) > MODELED_XP_TOTAL:
@@ -158,13 +176,20 @@ class TIPWorld(World):
 
         locations = self.multiworld.get_unfilled_locations(self.player)
 
-        # One of every home blueprint, unconditionally
-        items = [self.create_item(name) for name in pinata_home_blueprints]
+        # Use the actual precollection list, including AP's user-specified starts.
+        starting = {TUTORIAL_ITEMS[code] for code in self.tutorial_starts}
+        existing = {item.name for item in self.multiworld.precollected_items[self.player]}
+        for code in self.tutorial_starts:
+            name = TUTORIAL_ITEMS[code]
+            if name not in existing:
+                self.multiworld.push_precollected(self.create_item(name))
+
+        items = [self.create_item(name) for name in pinata_home_blueprints if name not in starting]
         items.extend([self.create_item(name) for name in candy_items])
         items.extend([self.create_item(name) for name in garden_items])
         items.extend([self.create_item(name) for name in produce_items])
         items.extend([self.create_item(name) for name in paperpet_items])
-        items.extend([self.create_item(name) for name in seed_items])
+        items.extend(self.create_item(name) for name in seed_items if name not in starting)
         if self.options.professor_pester == ProfessorPester.option_shuffle:
             items.append(self.create_item("Scare Away Prof. Pester"))
 
@@ -191,10 +216,13 @@ class TIPWorld(World):
     def _configuration(self) -> dict:
         if self.resolved_starting_pinata is None:
             raise RuntimeError("Starting piñata has not been resolved.")
-        return {
+        config = {
             "professor_pester": self.options.professor_pester.value,
             "starting_pinata": starter_configuration(self.resolved_starting_pinata),
         }
+        if self.tutorial_enabled is not None:
+            config.update(tutorial=self.tutorial_enabled, tutorial_start_items=list(self.tutorial_starts))
+        return config
 
     def fill_slot_data(self) -> dict:
         return {

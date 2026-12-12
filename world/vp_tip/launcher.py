@@ -18,6 +18,7 @@ from kvui import (
     ThemedApp,
 )  # Archipelago configures frozen resources before importing Kivy.
 from kivy.core.window import Window
+from kivy.clock import Clock
 from kivy.metrics import dp
 from kivy.uix.boxlayout import BoxLayout
 from kivy.uix.button import Button
@@ -72,8 +73,8 @@ def read_patch(path) -> LauncherPatch:
         else {}
     )
     version = fields.get("version")
-    if type(version) is not int or version not in (1, 2):
-        raise ValueError("Select a version 1 or 2 .aptip patch.")
+    if type(version) is not int or version not in (1, 2, 3):
+        raise ValueError("Select a version 1, 2 or 3 .aptip patch.")
     seed, slot = fields.get("seed"), fields.get("slot")
 
     def validate_field(key, value) -> str:
@@ -106,6 +107,8 @@ def read_patch(path) -> LauncherPatch:
     if "configuration" in fields and fields["configuration"] is None:
         raise ValueError("The patch gameplay configuration must be an object.")
     configuration = normalize_configuration(fields.get("configuration"))
+    if (version == 3) != ("tutorial" in configuration) or (version == 3 and manifest is None):
+        raise ValueError("Tutorial policies require a complete version 3 player container.")
     return LauncherPatch(seed, slot, server, port,
                          manifest["player"] if manifest is not None else None, configuration)
 
@@ -160,6 +163,32 @@ def session_directory(root, seed, slot):
     return path
 
 
+def bind_tutorial(directory: Path, patch: LauncherPatch):
+    """Reserve only a new, empty session. Never adopt an unmarked native profile."""
+    marker = directory / ".vivaap-tutorial.json"
+    if marker.resolve() != marker:
+        raise ValueError("The tutorial binding points outside the session.")
+    if "tutorial" not in patch.configuration:
+        if marker.exists():
+            raise ValueError("This profile requires its original tutorial-aware patch.")
+        return
+    identity = json.dumps({
+        "version": 1, "seed": patch.seed, "slot": patch.slot, "player": patch.player,
+        "tutorial": patch.configuration["tutorial"],
+        "tutorial_start_items": patch.configuration["tutorial_start_items"],
+    }, separators=(",", ":"))
+    if marker.exists():
+        if marker.read_text(encoding="utf-8") != identity:
+            raise ValueError("Tutorial policy or player mismatch. Use the original patch for this profile.")
+        return
+    if any(directory.iterdir()):
+        raise ValueError("Existing unbound profile. Use its original patch or a fresh seed and slot.")
+    with marker.open("x", encoding="utf-8") as target:
+        target.write(identity)
+        target.flush()
+        os.fsync(target.fileno())
+
+
 def is_game(path):
     exe = Path(path)
     return exe.is_absolute() and exe.name.lower() == "retip.exe" and exe.is_file()
@@ -168,6 +197,7 @@ def is_game(path):
 class TiPLauncher(ThemedApp):
     title = "TiP Archipelago Launcher"
     patch: LauncherPatch | None = None
+    launching = False
 
     def build(self):
         self.data_root = Path(user_path("VivaAP")).resolve()
@@ -257,7 +287,8 @@ class TiPLauncher(ThemedApp):
 
     def refresh(self, *_args):
         self.start.disabled = not (
-            self.patch
+            not self.launching
+            and self.patch
             and Path(self.patch_path.text).is_file()
             and is_game(self.game_path.text)
             and valid_connection(self.server.text, self.port.text)
@@ -323,10 +354,23 @@ class TiPLauncher(ThemedApp):
         seed, slot = patch.seed, patch.slot
         exe = Path(self.game_path.text)
         try:
+            managed = "tutorial" in patch.configuration
+            if managed:
+                mod = exe.parent / "mods/VivaAP"
+                bridge = mod / "plugins/VivaAP.Bridge.dll"
+                client = mod / "managed/VivaAP.Client.dll"
+                if (not (mod / "mod.toml").is_file() or not bridge.is_file() or not client.is_file()
+                        or "VivaApTutorialV3".encode("utf-16le") not in bridge.read_bytes()
+                        or b"VivaApTutorialV3" not in client.read_bytes()):
+                    raise ValueError("Install the matching tutorial-aware VivaAP bridge and client first.")
             directory = session_directory(self.data_root, seed, slot)
+            bind_tutorial(directory, patch)
+            launch_id = os.urandom(16).hex() if managed else ""
             env: dict[str, str] = dict(
                 os.environ,
                 AP_LAUNCHED="1",
+                AP_SESSION_VERSION="3" if managed else "2",
+                AP_LAUNCH_ID=launch_id,
                 REX_USER_DATA_ROOT=str(directory),
                 AP_SERVER=self.server.text.strip(),
                 AP_PASSWORD=self.password.text,
@@ -336,8 +380,31 @@ class TiPLauncher(ThemedApp):
                 AP_WORLD_CONFIG=json.dumps(patch.configuration, separators=(",", ":")),
                 AP_PLAYER=str(patch.player) if patch.player is not None else "",
             )
-            subprocess.Popen([str(exe)], cwd=exe.parent, env=env)
+            process = subprocess.Popen([str(exe)], cwd=exe.parent, env=env)
         except (OSError, ValueError) as exc:
             messagebox("Unable to launch ReTiP", str(exc), error=True)
             return
-        self.stop()
+        if not managed:
+            self.stop()
+            return
+        self.launching = True
+        self.refresh()
+        self.details.text = "Waiting for local VivaAP policy. Please wait before opening a garden."
+        ready = directory / f".vivaap-ready-{launch_id}"
+        elapsed = 0.0
+
+        def check_startup(dt):
+            nonlocal elapsed
+            elapsed += dt
+            if ready.is_file():
+                self.stop()
+                return False
+            if process.poll() is not None or elapsed >= 45:
+                messagebox("VivaAP startup unconfirmed",
+                           "Do not open or save a garden. Close ReTiP and check that the matching "
+                           "VivaAP mod is enabled. See the local client logs for details.", error=True)
+                self.stop()
+                return False
+            return True
+
+        Clock.schedule_interval(check_startup, 0.25)

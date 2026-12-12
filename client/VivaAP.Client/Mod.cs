@@ -10,6 +10,7 @@ using VivaAP.Client.Patches.Notifications;
 using VivaAP.Client.Patches.Trapping;
 using VivaAP.Client.Patches.Pester;
 using VivaAP.Client.Patches.StartingPinata;
+using VivaAP.Client.Patches.Tutorial;
 
 namespace VivaAP.Client;
 
@@ -22,6 +23,9 @@ public static class Mod
     private static GardenerLevelObserver? gardenerLevels;
     private static bool initialized;
     internal static StarterConfiguration Starter { get; private set; } = StarterConfiguration.Native;
+    internal static TutorialPolicy Tutorial { get; private set; } = TutorialPolicy.Legacy;
+    internal static int? ExpectedPlayer { get; private set; }
+    private static TutorialProfile? profile;
     public static string GameName => "Viva Pinata: Trouble in Paradise";
 
     /// <summary>
@@ -32,7 +36,12 @@ public static class Mod
     #region Managed Entry/Exit Points
 
     [UnmanagedCallersOnly]
-    public static int VivaApManagedEntry()
+    public static int VivaApManagedEntry() => Initialize(false);
+
+    [UnmanagedCallersOnly]
+    public static int VivaApTutorialV3() => Initialize(true);
+
+    private static int Initialize(bool requiresPolicy)
     {
         lock (_lock)
         {
@@ -67,18 +76,32 @@ public static class Mod
                 var localConfiguration = PesterLaunch.Read(
                     PesterLaunch.Endpoint(ArchipelagoClient.Host, ArchipelagoClient.Port.Value),
                     ArchipelagoClient.Seed, ArchipelagoClient.Slot, expectedPlayer,
-                    Environment.GetEnvironmentVariable("AP_WORLD_CONFIG"), out var starter);
+                    Environment.GetEnvironmentVariable("AP_WORLD_CONFIG"), out var starter, out var tutorial);
                 string? userDataRoot = Environment.GetEnvironmentVariable("REX_USER_DATA_ROOT");
+                profile = TutorialProfile.Open(userDataRoot, localConfiguration, tutorial, requiresPolicy);
+                Tutorial = tutorial;
+                ExpectedPlayer = expectedPlayer;
+                var managed = profile == null ? null : new TutorialSession(profile, tutorial.Enabled!.Value);
+                LogUtility.Info($"[Tutorial] Experimental policy={tutorial.Enabled?.ToString() ?? "legacy"}, " +
+                    $"player={expectedPlayer}, bound={profile != null}, cursor unclaimed={profile?.CanInitialize}.");
                 PesterPolicy.Current.Initialize(localConfiguration, string.IsNullOrWhiteSpace(userDataRoot)
                     ? null : new PesterEntitlementStore(userDataRoot));
                 Starter = starter;
-                var starterPatches = StarterPatch.Create(Starter);
-                foreach (var patch in starterPatches)
+                var starterPatches = StarterPatch.Create(Starter, managed);
+                var tutorialPatches = TutorialPatch.Create(managed);
+                foreach (var patch in starterPatches.Concat(tutorialPatches))
                 {
                     if (NativePatchInterop.IsHookable(patch.Address) != 0) continue;
+                    if (managed != null)
+                        throw new InvalidOperationException($"Required managed garden hook {patch.Address:X8} unavailable.");
                     StarterConfiguration.Warn($"Guest {patch.Address:X8} unavailable. Using native starters instead of {Starter.Species}.");
                     starterPatches = [];
                     break;
+                }
+                if (managed != null)
+                {
+                    LogUtility.Info("[Tutorial] Garden entry preflight passed. Preparing offline shop ownership.");
+                    NativeStateSynchronizer.Start();
                 }
 
                 PatchManager.Start(
@@ -86,12 +109,13 @@ public static class Mod
                         new Patch_SeedBagEligibility(),
                         new Patch_MainMenuSetup(), new Patch_MainMenuSelection(), new Patch_MainMenuPresentation(),
                         new Patch_CoinRewards(), .. NotificationNative.Create(), .. UniversalBait.Create(),
-                        .. PesterNative.Create(), .. starterPatches],
+                        .. PesterNative.Create(), .. starterPatches, .. tutorialPatches],
                     [.. SeedosPatches.Dependencies, .. Patch_SeedBagEligibility.Dependencies,
                         .. MainMenuAvailability.Dependencies, Patch_CoinRewards.Credit, .. UniversalBait.Dependencies,
-                        .. PesterNative.Dependencies]
+                        .. PesterNative.Dependencies, .. TutorialPatch.Dependencies(managed)]
                 );
                 // Emitted only after the native API successfully registers the complete patch set.
+                LogUtility.Info($"[Tutorial] Registered [{string.Join(", ", tutorialPatches.Select(p => p.Address.ToString("X8")))}].");
                 LogUtility.Info("[Pester] Registered admission and native cleanup patches with local offline policy.");
                 LogUtility.Info($"[StartingPinata] Local starting_pinata={Starter.Species}, tag={Starter.Tag?.ToString() ?? "n/a"}, " +
                     $"registered=[{string.Join(", ", starterPatches.Select(p => p.Address.ToString("X8")))}].");
@@ -125,6 +149,7 @@ public static class Mod
                 );
 
                 // Launch the Archipelago Connection as a background task, so we don't block the managed entrypoint
+                profile?.SignalReady(Environment.GetEnvironmentVariable("AP_LAUNCH_ID"));
                 ArchipelagoClient.LoggedIn += gardenerLevels.OnConnected;
                 apConnectTask = Task.Run(async () =>
                 {
@@ -149,6 +174,7 @@ public static class Mod
                 ArchipelagoClient.Disconnect();
                 PesterPolicy.Current.Dispose();
                 PatchManager.Stop();
+                profile?.Dispose();
                 hooks?.Dispose();
                 hooks = null;
                 LogUtility.Error($"Managed startup failed: {ex.Message}");
@@ -169,6 +195,7 @@ public static class Mod
                 if (gardenerLevels != null)
                     ArchipelagoClient.LoggedIn -= gardenerLevels.OnConnected;
                 PatchManager.Stop();
+                profile?.Dispose();
                 hooks?.Dispose();
             }
             catch (Exception ex)

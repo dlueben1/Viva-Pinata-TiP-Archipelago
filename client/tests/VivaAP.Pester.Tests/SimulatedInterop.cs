@@ -33,9 +33,11 @@ namespace VivaAP.Client.Interop
         internal static bool KeepDepartureState;
         internal static int Writes;
         internal static Action? Original;
+        internal static Action? AssignCursor;
         internal static void Reset(uint entry)
         {
             State = 0; Entry = entry; OriginalCalls = Reads = 0; Viewed = ThrowOriginal = false;
+            AssignCursor = null;
             FailAccess = null; FailWrites.Clear(); Writes = 0; FailGuestAfter = 0; KeepDepartureState = false;
             Array.Clear(Gpr); memory.Clear(); GuestCalls.Clear(); Freed.Clear(); Destructed.Clear();
             LogUtility.Messages.Clear(); LogUtility.Throw = false; OwnerThread = Environment.CurrentManagedThreadId;
@@ -100,6 +102,8 @@ namespace VivaAP.Client.Interop
                     GuestCalls.Add((call->Address,args)); call->Result = 0;
                     switch (call->Address)
                     {
+                        case 0x8252ECD0: call->Result = Get(0x83DBED50); break;
+                        case 0x8258AE40: AssignCursor?.Invoke(); break;
                         case 0x825AD8E0: call->Result = Viewed ? 1u : 0; break;
                         case 0x8220BEA0: if (!Destructed.Add((uint)args[0]-0x1C)) throw new Exception("double destructor"); break;
                         case 0x82223DC0:

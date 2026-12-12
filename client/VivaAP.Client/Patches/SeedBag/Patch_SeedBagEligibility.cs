@@ -49,6 +49,9 @@ internal sealed class Patch_SeedBagEligibility : Patch
 
         // Same receipt classification and metadata as the existing admission patch.
         // Test owned candidates first, with no native usability calls for unowned seeds.
+        foreach (var tag in controlledTags)
+            if (Mod.Tutorial.OwnsSeed(tag) && PassesNativeAdmission(context, tag, justForFun))
+                return true;
         foreach (var item in ArchipelagoClient.ReceivedItems)
             if (item.ItemId >= (long)APItemType.Seed && item.ItemId < (long)APItemType.Accessory &&
                 GameUtility.ShopSeedLookupTable.TryGetValue(item.ItemDisplayName, out var seed) &&

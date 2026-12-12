@@ -188,6 +188,7 @@ try
 finally { Environment.SetEnvironmentVariable("VIVAAP_EXPERIMENT_SUPPRESS_PESTER", oldToggle); }
 OfflineAndRecoveryScenarios.Run(Check, Reject);
 StarterScenarios.Run(Check);
+TutorialScenarios.Run(Check, Reject);
 Console.WriteLine($"PASS: {cases:N0} assertions against production policy/patches with simulated interop. Native/gameplay validation is separate.");
 }
 catch (Exception ex) { Console.Error.WriteLine(ex); Environment.ExitCode = 1; }

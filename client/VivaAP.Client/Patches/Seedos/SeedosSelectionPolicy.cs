@@ -12,7 +12,7 @@ internal static class SeedosSelectionPolicy
     private static readonly HashSet<uint> previouslySelected = new();
 
     internal static bool Allows(uint tag) =>
-        !controlledSeeds.TryGetValue(tag, out var name) ||
+        Mod.Tutorial.OwnsSeed(tag) || !controlledSeeds.TryGetValue(tag, out var name) ||
         ArchipelagoClient.ReceivedItems.Any(item =>
             IsSeedReceipt(item.ItemId) && item.ItemDisplayName == name);
 
@@ -55,7 +55,7 @@ internal static class SeedosSelectionPolicy
             if (tag != FirstTag + i || usable > 1 || classification > 1)
                 throw new InvalidOperationException("Native Seedos candidate table does not match the qualified retail layout.");
             if (usable == 0 || classification != weed) continue;
-            if (controlledSeeds.ContainsKey(tag) ? !received[i] : threshold > xp) continue;
+            if (controlledSeeds.ContainsKey(tag) ? !received[i] && !Mod.Tutorial.OwnsSeed(tag) : threshold > xp) continue;
             candidates[count++] = tag;
         }
         return count;

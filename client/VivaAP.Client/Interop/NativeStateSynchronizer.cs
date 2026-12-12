@@ -16,6 +16,8 @@ namespace VivaAP.Client.Interop
         private static readonly object ReceiptGate = new();
         private static ArchipelagoSession? attachedSession;
         private static int processedItems;
+        private static bool started;
+        private static bool attempted;
         #region Native Functions
 
         [DllImport(
@@ -102,6 +104,18 @@ namespace VivaAP.Client.Interop
 
         public static void Start()
         {
+            lock (ReceiptGate)
+            {
+                if (started) return;
+                if (attempted) throw new InvalidOperationException("Native shop initialization previously failed.");
+                attempted = true;
+                PrepareItems();
+                started = true;
+            }
+        }
+
+        private static void PrepareItems()
+        {
             // Register all Items with the native side, so it can start tracking them
             RegisterBlueprints();
             RegisterLottiesItems();
@@ -114,6 +128,8 @@ namespace VivaAP.Client.Interop
             {
                 throw new InvalidOperationException("Failed to prepare native item hooks.");
             }
+            // Publish before the first shop refresh, even without a connection.
+            Mod.Tutorial.PublishStarts(SetShopItemOwned);
         }
 
         internal static void Attach(ArchipelagoSession session)
@@ -239,6 +255,8 @@ namespace VivaAP.Client.Interop
 
         private static void HandleItem(ItemInfo item)
         {
+            // The receipt still occupies its real position and can notify normally.
+            if (Mod.Tutorial.Owns(item.ItemId)) return;
             // Permanent host policy is reconciled independently of this processing
             // cursor, including historical receipts. The normal notification adapter
             // still presents the item; it has no shop ownership to publish.

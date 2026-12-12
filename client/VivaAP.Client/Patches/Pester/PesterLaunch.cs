@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using VivaAP.Client.Patches.StartingPinata;
+using VivaAP.Client.Patches.Tutorial;
 
 namespace VivaAP.Client.Patches.Pester;
 
@@ -16,7 +17,11 @@ internal sealed record PesterLaunch(string Server, string Seed, string SlotName,
     // Keep the serialized Pester entitlement binding unchanged. Its existing
     // fingerprint covers the complete configuration, including the starter.
     internal static PesterLaunch Read(string server, string seed, string slotName, int? expectedSlot, string? json,
-        out StarterConfiguration starter)
+        out StarterConfiguration starter) =>
+        Read(server, seed, slotName, expectedSlot, json, out starter, out _);
+
+    internal static PesterLaunch Read(string server, string seed, string slotName, int? expectedSlot, string? json,
+        out StarterConfiguration starter, out TutorialPolicy tutorial)
     {
         using var document = JsonDocument.Parse(string.IsNullOrWhiteSpace(json) ? "{}" : json);
         var root = document.RootElement;
@@ -37,6 +42,7 @@ internal sealed record PesterLaunch(string Server, string Seed, string SlotName,
             throw new InvalidDataException("Invalid local AP session identity.");
         string fingerprint = Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(properties)));
         starter = StarterConfiguration.ReadLocal(properties);
+        tutorial = TutorialPolicy.Parse(properties);
         return new(server, seed, slotName, expectedSlot, option, fingerprint);
     }
 

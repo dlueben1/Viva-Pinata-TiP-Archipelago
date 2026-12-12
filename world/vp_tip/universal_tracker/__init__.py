@@ -3,7 +3,7 @@
 from BaseClasses import PlandoOptions
 
 from .compatibility import check_tracker_version
-from ..options import Goals, ProfessorPester, StartingPinata
+from ..options import Goals, ProfessorPester, StartingPinata, Tutorial
 from ..patch import normalize_configuration
 
 
@@ -17,6 +17,10 @@ def restore_slot(world, slot_data: dict) -> None:
         raise ValueError(f"Cannot track this TiP slot. Missing {', '.join(sorted(missing))}.")
 
     config = normalize_configuration(slot_data)
+    world.tutorial_enabled = config.get("tutorial")
+    world.tutorial_starts = tuple(config.get("tutorial_start_items", ()))
+    if world.tutorial_enabled is not None:
+        world.options.tutorial = Tutorial.from_any(int(world.tutorial_enabled))
     species = config["starting_pinata"]["species"]
     # Older slots recorded only the result. A fixed choice reproduces their logic.
     choice = slot_data.get("starting_pinata_option", StartingPinata.options[species])

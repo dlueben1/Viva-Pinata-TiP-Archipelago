@@ -16,7 +16,7 @@ namespace vivaap
     // Visual Studio debugger output.
     //
     // Returns true only when the managed entry point executed and returned
-    // the expected success token. A false return must not fail the mod.
+    // the expected success token. V3 launches require a policy-aware entry.
     void StopManagedRuntime();
-    bool TryStartManagedRuntime(const RexFabricApi* api, RexFabricMod* mod);
+    bool TryStartManagedRuntime(const RexFabricApi* api, RexFabricMod* mod, bool requiresPolicy);
 }

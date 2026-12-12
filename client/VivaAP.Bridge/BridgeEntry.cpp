@@ -82,19 +82,31 @@ extern "C" REXFABRIC_MOD_EXPORT int RexFabricModInit(
     const RexFabricApi* api,
     RexFabricMod* mod)
 {
+    const bool requiresPolicy = ReadEnvironment(L"AP_LAUNCHED") == L"1" &&
+        ReadEnvironment(L"AP_SESSION_VERSION") == L"3";
+    const auto startupFailed = [requiresPolicy]() {
+        if (requiresPolicy) {
+            MessageBoxW(nullptr,
+                L"VivaAP could not initialize this managed session. Do not open or save a garden. "
+                L"Close ReTiP and check the VivaAP logs and installed client version.",
+                L"VivaAP - Tutorial policy unavailable", MB_OK | MB_ICONERROR | MB_SETFOREGROUND);
+        }
+        return 0;
+    };
     if (!api || !mod ||
         api->version < REXFABRIC_API_VERSION ||
         api->size < offsetof(RexFabricApi, log) +
         sizeof(api->log) ||
         !api->log)
     {
-        return 0;
+        return startupFailed();
     }
 
     // NEW: Reject launches without the required settings.
     // This must happen before DLL pinning or hook registration.
     if (!HasValidLauncherConfiguration())
     {
+        if (requiresPolicy) return startupFailed();
         MessageBoxW(
             nullptr,
             L"Open the Archipelago Launcher, choose Launch TiP, "
@@ -117,7 +129,7 @@ extern "C" REXFABRIC_MOD_EXPORT int RexFabricModInit(
         reinterpret_cast<LPCWSTR>(&RexFabricModInit),
         &pinned))
     {
-        return 0;
+        return startupFailed();
     }
 
     vivaap::InitializeLogger(api, mod);
@@ -130,7 +142,13 @@ extern "C" REXFABRIC_MOD_EXPORT int RexFabricModInit(
         "Native bridge initialized"
     );
 
-    vivaap::TryStartManagedRuntime(api, mod);
+    if (!vivaap::TryStartManagedRuntime(api, mod, requiresPolicy) && requiresPolicy) {
+        // An offline ownership failure must not leave partly registered shop filters.
+        vivaap::ShutdownPatchApplicator();
+        vivaap::ShutdownHooks();
+        vivaap::ShutdownItemStateHooks();
+        return startupFailed();
+    }
     return 1;
 }
 

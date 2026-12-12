@@ -62,7 +62,8 @@ from worlds.vp_tip.options import TIPOptions, Goals, ProfessorPester, StartingPi
 from worlds.vp_tip.world import TIPWorld
 
 
-def make_world(goal=20, seed=1, items=True, pester="disable", starter="random-vanilla", slot_data=None):
+def make_world(goal=20, seed=1, items=True, pester="disable", starter="random-vanilla", slot_data=None,
+               tutorial=False, inventory=None):
     mw = MultiWorld(1)
     mw.game[1] = TIPWorld.game
     mw.player_name = {1: "XP integration"}
@@ -76,10 +77,16 @@ def make_world(goal=20, seed=1, items=True, pester="disable", starter="random-va
     world.options.goals = Goals({"reach_gardener_level": goal})
     world.options.professor_pester = ProfessorPester.from_any(pester)
     world.options.starting_pinata = StartingPinata.from_any(starter)
+    world.options.tutorial = TIPOptions.type_hints["tutorial"].from_any(tutorial)
+    world.options.start_inventory.value = dict(inventory or {})
     if slot_data is not None:
         mw.generation_is_fake = True
         mw.re_gen_passthrough = {world.game: TIPWorld.interpret_slot_data(slot_data)}
+    mw.state = CollectionState(mw)
     world.generate_early()
+    for name, count in world.options.start_inventory.value.items():
+        for _ in range(count):
+            mw.push_precollected(world.create_item(name))
     world.create_regions()
     world.set_rules()
     if items:
@@ -401,7 +408,8 @@ class StarterIntegration(unittest.TestCase):
             session = json.loads(archive.read("session.json"))
         self.assertEqual(session["slot"], world.multiworld.get_player_name(world.player))
         self.assertEqual(session["configuration"], {k: v for k, v in world.fill_slot_data().items()
-                                                    if k in ("starting_pinata", "professor_pester")})
+                                                    if k in ("starting_pinata", "professor_pester", "tutorial",
+                                                             "tutorial_start_items")})
 
     def test_tracker_round_trip(self):
         self.assertTrue(TIPWorld.ut_can_gen_without_yaml)
@@ -502,6 +510,70 @@ class StarterIntegration(unittest.TestCase):
             world = mw.worlds[player]
             self.assertEqual(world.fill_slot_data()["starting_pinata"]["species"], option)
             self.check_output(world)
+
+
+class TutorialIntegration(unittest.TestCase):
+    required = {"Bispotti Home Blueprints": 103, "Daisy Seeds": 412, "Poppy Seeds": 430}
+
+    def test_policy_and_legacy(self):
+        import yaml
+        from worlds.vp_tip.patch import normalize_configuration
+        option = TIPOptions.type_hints["tutorial"]
+        self.assertEqual(option.default, 0)
+        for value in ("false", "true", "off", "on"):
+            parsed = yaml.safe_load(f"tutorial: {value}")["tutorial"]
+            self.assertEqual(option.from_any(parsed).value, int(parsed))
+        slot = make_world()[0].fill_slot_data()
+        self.assertIs(slot.pop("tutorial"), False)
+        self.assertEqual(slot.pop("tutorial_start_items"), [])
+        legacy, _ = make_world(slot_data=slot)
+        self.assertIsNone(legacy.tutorial_enabled)
+        self.assertEqual(legacy.fill_slot_data(), slot)
+        for config in ({"tutorial": False}, {"tutorial_start_items": []},
+                       {"tutorial": 1, "tutorial_start_items": []},
+                       {"tutorial": True, "tutorial_start_items": [103, 412]},
+                       {"tutorial": False, "tutorial_start_items": [412, 412]},
+                       {"tutorial": False, "tutorial_start_items": [321]}):
+            with self.assertRaises(ValueError):
+                normalize_configuration(config)
+
+    def test_precollect_and_fill(self):
+        for enabled in (False, True):
+            world, state = make_world(tutorial=enabled, inventory={"Daisy Seeds": 2})
+            mw = world.multiworld
+            expected = self.required if enabled else {"Daisy Seeds": 412}
+            self.assertEqual(Counter(i.name for i in mw.precollected_items[1]), Counter(expected.keys()))
+            self.assertEqual(world.fill_slot_data()["tutorial_start_items"], sorted(expected.values()))
+            self.assertEqual(len(mw.itempool), len(mw.get_unfilled_locations(1)))
+            pool = Counter(i.name for i in mw.itempool)
+            for name in self.required:
+                self.assertEqual(pool[name], int(name not in expected))
+                self.assertEqual(state.count(name, 1), int(name in expected))
+            self.assertEqual(pool["500 Coins"], (pool["10 Coins"] + pool["500 Coins"]) // 10)
+            distribute_items_restrictive(mw)
+            self.assertFalse(mw.get_unfilled_locations())
+            self.assertFalse(any(loc.item.name in expected for loc in mw.get_filled_locations()))
+            self.assertTrue(mw.can_beat_game())
+
+    def test_opening(self):
+        for enabled in (False, True):
+            for starter in ("random-vanilla", "none", *StarterIntegration.tags):
+                with self.subTest(tutorial=enabled, starter=starter):
+                    world, state = make_world(tutorial=enabled, starter=starter)
+                    slot = world.fill_slot_data()
+                    self.assertIs(slot["tutorial"], enabled)
+                    self.assertEqual(slot["tutorial_start_items"], [103, 412, 430] if enabled else [])
+                    self.assertEqual(slot, make_world(slot_data=slot)[0].fill_slot_data())
+                    state.sweep_for_advancements()
+                    awards = {loc.name for loc in world.get_locations()
+                              if loc.name in award_locations and loc.can_reach(state)}
+                    xp = collected_xp(state, 1)
+                    self.assertEqual((len(awards), xp), (25, 80) if enabled else (10, 30))
+                    self.assertEqual("Bispotti (Romance)" in awards, enabled)
+                    self.assertFalse(any("Sent to Party" in name or "Bonus Growth" in name for name in awards))
+                    self.assertEqual(max(n for n in range(2, 21)
+                                         if state.can_reach_location(f"Reach Gardener Level {n}", 1)),
+                                     6 if enabled else 2)
 
 
 class StarterLogicIntegration(unittest.TestCase):
@@ -637,11 +709,14 @@ class PesterIntegration(unittest.TestCase):
         definitions = [node for node in source.body if isinstance(node, (ast.ClassDef, ast.FunctionDef))]
         from pathlib import PureWindowsPath
         captured = []
+        scheduled = []
         namespace = dict(dataclass=dataclasses.dataclass, field=dataclasses.field, Path=Path,
+                         Clock=types.SimpleNamespace(schedule_interval=lambda callback, _: scheduled.append(callback)),
                          PureWindowsPath=PureWindowsPath, re=re, json=json, zipfile=zipfile, zlib=zlib,
                          urlsplit=urlsplit, TiPPatch=TiPPatch, normalize_configuration=normalize_configuration,
                          ThemedApp=object, os=__import__("os"),
-                         subprocess=types.SimpleNamespace(Popen=lambda *a, **kw: captured.append(kw)),
+                         subprocess=types.SimpleNamespace(Popen=lambda *a, **kw: captured.append(kw) or
+                                                          types.SimpleNamespace(poll=lambda: None)),
                          messagebox=lambda *a, **kw: self.fail(str(a)))
         exec(compile(ast.Module(body=definitions, type_ignores=[]), "launcher.py", "exec"), namespace)
         directory = ROOT / "dist" / "patch-fixtures"
@@ -679,6 +754,44 @@ class PesterIntegration(unittest.TestCase):
             path.write_text(json.dumps({"version": version, "seed": "Old", "slot": "Player"}))
             self.assertEqual(namespace["read_patch"](path).configuration["professor_pester"], 2)
             self.assertNotIn("starting_pinata", namespace["read_patch"](path).configuration)
+        from uuid import uuid4
+        for enabled in (True, False):
+            with self.subTest(tutorial=enabled):
+                root = (directory / uuid4().hex).resolve()
+                root.mkdir()
+                world = make_world(tutorial=enabled)[0]
+                world.generate_output(str(root))
+                parsed = namespace["read_patch"](next(root.glob("*.aptip")))
+                self.assertIs(parsed.configuration["tutorial"], enabled)
+                self.assertEqual(parsed.configuration, world._configuration())
+                app.data_root = root
+                app.patch = parsed
+                app.launching = False
+                app.details = types.SimpleNamespace()
+                bridge = root / "mods/VivaAP/plugins/VivaAP.Bridge.dll"
+                bridge.parent.mkdir(parents=True)
+                bridge.write_bytes("VivaApTutorialV3".encode("utf-16le"))
+                mod = bridge.parent.parent
+                (mod / "mod.toml").touch()
+                (mod / "managed").mkdir()
+                (mod / "managed/VivaAP.Client.dll").write_bytes(b"VivaApTutorialV3")
+                app.game_path.text = str(root / "retip.exe")
+                app.start_game()
+                env = captured[-1]["env"]
+                self.assertEqual(env["AP_SESSION_VERSION"], "3")
+                self.assertEqual(json.loads(env["AP_WORLD_CONFIG"]), parsed.configuration)
+                session = Path(env["REX_USER_DATA_ROOT"])
+                verify = scheduled.pop()
+                self.assertTrue(verify(0.25))
+                (session / (".vivaap-ready-" + env["AP_LAUNCH_ID"])).touch()
+                self.assertFalse(verify(0.25))
+                bind = namespace["bind_tutorial"]
+                bind(session, parsed)
+                for wrong in ({}, make_world(tutorial=not enabled)[0]._configuration()):
+                    with self.assertRaises(ValueError):
+                        bind(session, dataclasses.replace(parsed, configuration=wrong))
+                with self.assertRaises(ValueError):
+                    bind(root, parsed)
         for bad in (None, 3, {}, {"species": "none"}, {"species": "none", "tag": 0},
                     {"species": "random", "tag": 3}, {"species": "raisant", "tag": 3.0},
                     {"species": "raisant", "tag": 58}):
@@ -722,6 +835,7 @@ class PesterIntegration(unittest.TestCase):
         generate_yaml_templates(directory)
         template = Path(directory, get_file_safe_name(TIPWorld.game) + ".yaml").read_text(encoding="utf-8-sig")
         self.assertIn("professor_pester:", template)
+        self.assertIn("tutorial:", template)
         self.assertIn("starting_pinata:", template)
         self.assertNotIn("    random:", template.split("starting_pinata:")[1].split("\n  #")[0])
         for name in ("random-vanilla", "none", *StarterIntegration.tags):
@@ -743,12 +857,17 @@ class PesterIntegration(unittest.TestCase):
                                              for name, option in TIPOptions.type_hints.items()})
                 world.options.goals = Goals({"reach_gardener_level": 20})
                 world.options.professor_pester = ProfessorPester.from_any("shuffle")
+                world.options.tutorial = TIPOptions.type_hints["tutorial"].from_any(player == 1)
+            mw.state = CollectionState(mw)
             for stage in ("generate_early", "create_regions", "set_rules", "create_items"):
                 for world in mw.worlds.values():
                     getattr(world, stage)()
             mw.state = CollectionState(mw)
             distribute_items_restrictive(mw)
             self.assertFalse(mw.get_unfilled_locations())
+            for name in TutorialIntegration.required:
+                recipients = [loc.item.player for loc in mw.get_filled_locations() if loc.item.name == name]
+                self.assertEqual(recipients, [2])
             locations = [location for location in mw.get_filled_locations()
                          if location.item.name == "Scare Away Prof. Pester"]
             self.assertEqual(len(locations), 2)

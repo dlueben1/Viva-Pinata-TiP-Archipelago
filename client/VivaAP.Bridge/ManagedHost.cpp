@@ -151,7 +151,7 @@ namespace
     }
 }
 
-bool TryStartManagedRuntime(const RexFabricApi* api, RexFabricMod* mod)
+bool TryStartManagedRuntime(const RexFabricApi* api, RexFabricMod* mod, bool requiresPolicy)
 {
     try
     {
@@ -378,13 +378,13 @@ bool TryStartManagedRuntime(const RexFabricApi* api, RexFabricMod* mod)
 
         void* entryPointer = nullptr;
         hr = loadAssemblyAndGetFunctionPointer(
-            assemblyPath.c_str(), kManagedTypeName, kManagedMethodName,
+            assemblyPath.c_str(), kManagedTypeName, requiresPolicy ? L"VivaApTutorialV3" : kManagedMethodName,
             UNMANAGEDCALLERSONLY_METHOD, nullptr, &entryPointer);
         if (hr != 0 || !entryPointer)
         {
             Log(api, mod, REXFABRIC_LOG_ERROR,
                 Format("VivaAP: could not resolve %s.%s in %s (hr=0x%08X)",
-                       "VivaAP.Client.Mod", "VivaApManagedEntry",
+                       "VivaAP.Client.Mod", requiresPolicy ? "VivaApTutorialV3" : "VivaApManagedEntry",
                        WideToUtf8(assemblyPath.native()).c_str(),
                        static_cast<unsigned>(static_cast<uint32_t>(hr))));
             return false;

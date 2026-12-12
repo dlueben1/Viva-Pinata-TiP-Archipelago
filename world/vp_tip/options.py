@@ -116,6 +116,17 @@ class ProfessorPester(Choice):
     default = option_disable
 
 
+class Tutorial(Toggle):
+    """Play Langston's three introductory challenges with manual acceptance and no Skip.
+
+    Start with Bispotti Home Blueprints, Poppy Seeds and Daisy Seeds when enabled.
+    Disabled starts without tutorial challenges, compensation or starter Poppies.
+    Experimental. Gameplay validation is pending. Requires a new managed profile.
+    """
+    display_name = "Tutorial"
+    default = 0
+
+
 class StartingPinata(Choice):
     """Choose the starting resident for every new normal garden in this playthrough.
 
@@ -151,3 +162,4 @@ class TIPOptions(PerGameCommonOptions):
     progression_balancing: TIPProgressionBalancing
     professor_pester: ProfessorPester
     starting_pinata: StartingPinata
+    tutorial: Tutorial

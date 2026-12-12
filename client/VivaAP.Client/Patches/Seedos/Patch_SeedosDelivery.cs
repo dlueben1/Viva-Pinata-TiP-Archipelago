@@ -13,9 +13,8 @@ internal sealed class Patch_SeedosDelivery(bool gardenThrow) : Patch
         uint actor = (uint)actorValue;
         if (!SeedosNative.IsSeedos(c, actor)) { c.CallOriginal(); return; }
         uint seed = unchecked((uint)c.GetGpr(3));
-        // Temporary alpha exception for forced tutorial Daisy gifts on the Seedos helper path.
-        // Ordinary Daisy selection still requires AP ownership.
-        if ((!gardenThrow && seed == 441) || SeedosSelectionPolicy.Allows(seed))
+        // Legacy slots depend on this helper exception. V3 has explicit ownership.
+        if ((!gardenThrow && seed == 441 && Mod.Tutorial.Enabled == null) || SeedosSelectionPolicy.Allows(seed))
         {
             c.CallOriginal();
             return;
