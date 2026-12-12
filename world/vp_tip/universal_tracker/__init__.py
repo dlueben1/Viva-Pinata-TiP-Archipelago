@@ -3,7 +3,7 @@
 from BaseClasses import PlandoOptions
 
 from .compatibility import check_tracker_version
-from ..options import Goals, ProfessorPester, StartingPinata, TIPExcludeLocations
+from ..options import Goals, ProfessorPester, StartingPinata
 from ..patch import normalize_configuration
 
 
@@ -31,9 +31,6 @@ def restore_slot(world, slot_data: dict) -> None:
     goals = Goals.from_any({"reach_gardener_level": slot_data["reach_gardener_level"]})
     goals.verify(type(world), world.player_name, PlandoOptions.none)
     world.options.goals = goals
-    # Legacy slots omitted exclusions. Keep UT's defaults in that case.
-    if "exclude_locations" in slot_data:
-        world.options.exclude_locations = TIPExcludeLocations.from_any(slot_data["exclude_locations"])
     world.options.professor_pester = ProfessorPester.from_any(config["professor_pester"])
     world.options.starting_pinata = starter
     world.resolved_starting_pinata = species

@@ -417,15 +417,6 @@ class StarterIntegration(unittest.TestCase):
                 self.assertEqual(Counter(i.name for i in original.multiworld.itempool),
                                  Counter(i.name for i in tracker.multiworld.itempool))
 
-    def test_tracker_exclusions(self):
-        world, _ = make_world()
-        for excluded in (set(), {"Bunnycomb (Visit)", "Raisant (Resident)"}):
-            world.options.exclude_locations.value = excluded
-            slot = json.loads(json.dumps(world.fill_slot_data()))
-            self.assertEqual(slot["exclude_locations"], sorted(excluded))
-            tracker, _ = make_world(slot_data=slot)
-            self.assertEqual(tracker.options.exclude_locations.value, excluded)
-
     def test_tracker_version(self):
         from unittest.mock import patch
 
@@ -452,9 +443,7 @@ class StarterIntegration(unittest.TestCase):
     def test_tracker_legacy_and_invalid_slots(self):
         slot = make_world(seed=42)[0].fill_slot_data()
         del slot["starting_pinata_option"]
-        del slot["exclude_locations"]
         tracker, _ = make_world(slot_data=slot)
-        self.assertEqual(tracker.options.exclude_locations.value, {"Master Romancer Awards"})
         self.assertEqual(tracker.resolved_starting_pinata, slot["starting_pinata"]["species"])
         for key in slot:
             with self.assertRaises(ValueError):

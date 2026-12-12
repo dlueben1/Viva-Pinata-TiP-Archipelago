@@ -199,7 +199,6 @@ class TIPWorld(World):
     def fill_slot_data(self) -> dict:
         return {
             "starting_pinata_option": self.options.starting_pinata.value,
-            "exclude_locations": sorted(self.options.exclude_locations.value),
             "reach_gardener_level": self.options.goals.value.get(
                 "reach_gardener_level", 0
             ),
