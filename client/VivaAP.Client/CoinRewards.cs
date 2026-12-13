@@ -60,7 +60,7 @@ internal static class CoinRewards
         try
         {
             if (ready && entitled > applied)
-                applied += Patch_CoinRewards.Grant(context, controller, entitled - applied);
+                applied += PatchCoinRewards.Grant(context, controller, entitled - applied);
         }
         finally
         {

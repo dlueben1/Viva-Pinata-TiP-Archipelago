@@ -1,7 +1,6 @@
 #include "pch.h"
 #include "ItemStateHooks.h"
 #include "../Logger.h"
-#include "PerfProfiler.h"
 
 #include <Windows.h>
 #include <algorithm>
@@ -82,19 +81,14 @@ uint32_t GuestAddress(uint64_t value) {
 }
 
 const uint8_t* Map(uint32_t address, uint32_t size, bool write = false) {
-    vivaap::perf::Inc(&vivaap::perf::Section::map);
-    vivaap::perf::MapProbe probe(vivaap::perf::CurrentMapStats());
     if (address < 0x10000 || (address & 3) || !size || size - 1 > UINT32_MAX - address)
         return nullptr;
     const auto* begin = static_cast<const uint8_t*>(api->guest_pointer(address));
-    probe.Lap(&vivaap::perf::MapStats::ptrFirst);
     const auto* last = static_cast<const uint8_t*>(api->guest_pointer(address + size - 1));
-    probe.Lap(&vivaap::perf::MapStats::ptrSecond);
     if (!begin || !last || reinterpret_cast<uintptr_t>(last) - reinterpret_cast<uintptr_t>(begin) != size - 1)
         return nullptr;
     MEMORY_BASIC_INFORMATION region{};
-    vivaap::perf::Inc(&vivaap::perf::Section::virtualQuery);
-    if (!probe.Query(begin, address, size, region, api->read_u32) || region.State != MEM_COMMIT ||
+    if (!VirtualQuery(begin, &region, sizeof(region)) || region.State != MEM_COMMIT ||
         (region.Protect & PAGE_GUARD))
         return nullptr;
     const auto offset = reinterpret_cast<uintptr_t>(begin) - reinterpret_cast<uintptr_t>(region.BaseAddress);
@@ -170,7 +164,6 @@ bool ReadPlayerManager(uint32_t& manager, uint32_t& local) {
 
 // The shop/reel/catalog are separate 0x24-byte lists. Do not edit canonical records.
 bool FindRecord(const List& list, const Entry& entry, uint32_t& match) {
-    vivaap::perf::Scope perfScope(&vivaap::perf::Section::findRecord);
     match = 0;
     for (uint32_t row = list.begin; row < list.end; row += kHouseRowSize) {
         const auto* data = list.rows + (row - list.begin);
@@ -209,18 +202,13 @@ bool QualifyShop(RexFabricCall* call, uint32_t controller, uint32_t expectedShop
 // Called AFTER the original reel builder. The shop's ordinary selection path
 // reads row+0x18 and renders native Sold Out when it is zero.
 void OnReelBuilt(RexFabricCall* call, void*) {
-    vivaap::perf::Run perfRun(vivaap::perf::reel);
     const uint32_t itemClass = static_cast<uint32_t>(api->get_gpr(call, 4));
     bool inspect = false;
     if (active.load(std::memory_order_acquire))
         for (uint32_t i = 0; i < entryCount; ++i)
             inspect |= entries[i].itemClass == itemClass;
-    if (inspect) perfRun.Mark(itemClass);
     const uint32_t avatar = inspect ? GuestAddress(api->get_gpr(call, 3)) : 0;
-    {
-        vivaap::perf::Original perfOriginal;
-        api->call_next(call);
-    }
+    api->call_next(call);
     if (!avatar || !active.load(std::memory_order_acquire)) return;
 
     uint32_t callback = 0, controller = 0, shopId = 0, backLink = 0, avatarCatalog = 0;
@@ -518,11 +506,9 @@ bool ResolveTags(const std::vector<uint32_t>& rows, size_t lo, size_t hi, std::v
             for (size_t i = lo; i < hi; ++i) tags[i] = Word(mapped, rows[i] - first);
             return true;
         }
-        vivaap::perf::Inc(&vivaap::perf::Section::seedSplits);
         const size_t mid = lo + (hi - lo) / 2;
         return ResolveTags(rows, lo, mid, tags) && ResolveTags(rows, mid, hi, tags);
     }
-    vivaap::perf::Inc(&vivaap::perf::Section::seedSingles);
     return Read(rows[lo], 4, tags[lo]);
 }
 
@@ -534,7 +520,6 @@ bool ResolveAllTags(const std::vector<uint32_t>& rows, std::vector<uint32_t>& ta
         if (ClusterEligible(rows[i]))
             while (j < n && ClusterEligible(rows[j]) && rows[j] - rows[j - 1] <= kClusterGap &&
                    rows[j] - rows[i] <= kClusterSpan) ++j;
-        vivaap::perf::Inc(&vivaap::perf::Section::seedClusters);
         if (!ResolveTags(rows, i, j, tags)) return false;
         i = j;
     }
@@ -545,7 +530,6 @@ bool ResolveAllTags(const std::vector<uint32_t>& rows, std::vector<uint32_t>& ta
 // queues so no duplicate pointer, alternative row or unexplained registration
 // can reach the destructive publisher. Mask 0 is also used after publication.
 bool SeedQueuesMatch(uint32_t manager, const Entry& entry, uint32_t mask, uint32_t& metadata) {
-    vivaap::perf::Scope perfScope(&vivaap::perf::Section::seedMatch);
     uint32_t queues = 0;
     if (!Read(manager, 0x1c, queues)) return false;
     uint32_t table[8]{};
@@ -572,7 +556,6 @@ bool SeedQueuesMatch(uint32_t manager, const Entry& entry, uint32_t mask, uint32
     std::vector<uint32_t> rows(occurrences);
     std::sort(rows.begin(), rows.end());
     rows.erase(std::unique(rows.begin(), rows.end()), rows.end());
-    vivaap::perf::NoteSeedRows(rows.data(), rows.size(), occurrences.size());
     std::vector<uint32_t> tags(rows.size());
     if (!ResolveAllTags(rows, tags)) return false;
 
@@ -582,7 +565,6 @@ bool SeedQueuesMatch(uint32_t manager, const Entry& entry, uint32_t mask, uint32
         uint32_t matches = 0;
         for (; index < queueEnd[q - 1]; ++index) {
             const uint32_t row = occurrences[index];
-            vivaap::perf::Inc(&vivaap::perf::Section::visited);
             const uint32_t tag = tags[std::lower_bound(rows.begin(), rows.end(), row) - rows.begin()];
             if (tag != entry.tag) continue;
             uint32_t ordinal = 0, level = 0, acquisition = 0, liveMask = 0;
@@ -608,7 +590,6 @@ bool SeedQueuesMatch(uint32_t manager, const Entry& entry, uint32_t mask, uint32
 // Validate a unique registration with exactly the expected single queue.
 // Keep this contract unchanged for houses, ordinary Lottie items and accessories.
 bool FindPendingRow(uint32_t manager, const Entry& entry, uint32_t& mask) {
-    vivaap::perf::Scope perfScope(&vivaap::perf::Section::findPending);
     uint32_t queues = 0, queue = 0;
     if (!Read(manager, 0x1c, queues) ||
         !Read(queues, (entry.queue - 1) * 4, queue))
@@ -619,7 +600,6 @@ bool FindPendingRow(uint32_t manager, const Entry& entry, uint32_t& mask) {
     const uint32_t triggerOffset = 4 + entry.queue * 4;
     for (uint32_t p = pending.begin; p < pending.end; p += 4) {
         const uint32_t row = Word(pending.rows + (p - pending.begin));
-        vivaap::perf::Inc(&vivaap::perf::Section::visited);
         uint32_t tag = 0, ordinal = 0, trigger = 0, currentMask = 0;
         if (const auto* mapped = triggerOffset <= 0x2c ? MapPendingRow(row) : nullptr) {
             tag = RowWord(mapped, 4);
@@ -639,16 +619,9 @@ bool FindPendingRow(uint32_t manager, const Entry& entry, uint32_t& mask) {
     return found;
 }
 
-uint64_t TimedGuest(RexFabricCall* call, uint32_t address, const uint64_t* args, uint32_t count,
-                    vivaap::perf::Timer vivaap::perf::Section::* slot) {
-    vivaap::perf::Scope perfScope(slot);
-    return api->call_guest(call, address, args, count);
-}
-
 // Called BEFORE vanilla shop refresh so newly published items can appear in
 // its normal derived catalog. The only guest-thread mutation is call_guest.
 void OnShopRefresh(RexFabricCall* call, void*) {
-    vivaap::perf::Run perfRun(vivaap::perf::refresh);
     if (active.load(std::memory_order_acquire) &&
         earlyGrantsEnabled.load(std::memory_order_acquire) && !granting &&
         (api->get_gpr(call, 4) == kWilly || api->get_gpr(call, 4) == kLottie ||
@@ -658,7 +631,6 @@ void OnShopRefresh(RexFabricCall* call, void*) {
         bool refreshQualified = false;
         for (uint32_t i = 0; i < entryCount; ++i)
             refreshQualified |= entries[i].shop == refreshShop;
-        if (refreshQualified) perfRun.Mark(refreshShop);
         if (refreshQualified && (refreshShop == kLottie || refreshShop == kPaperPets)) {
             const uint32_t params = GuestAddress(api->get_gpr(call, 3));
             const uint32_t garden = GuestAddress(api->call_guest(call, kTopGarden, nullptr, 0));
@@ -673,10 +645,7 @@ void OnShopRefresh(RexFabricCall* call, void*) {
                 GuestAddress(api->call_guest(call, kHostPlayer, nullptr, 0)) != local) {
                 diagnostics.fetch_or(GrantDeferred, std::memory_order_relaxed);
                 WarnPaperPetsOnce(4, "Paper Pets publication deferred: the local and host player do not match.");
-                {
-                    vivaap::perf::Original perfOriginal;
-                    api->call_next(call);
-                }
+                api->call_next(call);
                 return;
             }
             granting = true;
@@ -688,7 +657,7 @@ void OnShopRefresh(RexFabricCall* call, void*) {
                     continue;
 
                 const uint64_t membershipArgs[2] = {manager, entry.tag};
-                if (TimedGuest(call, kHasMembership, membershipArgs, 2, &vivaap::perf::Section::membership) != 0)
+                if (api->call_guest(call, kHasMembership, membershipArgs, 2) != 0)
                     continue;
 
                 uint32_t liveMask = 0, seedMetadata = 0;
@@ -710,9 +679,8 @@ void OnShopRefresh(RexFabricCall* call, void*) {
                 // Mark BEFORE mutating: a failed publisher must not be blindly retried.
                 entry.attemptedManager.store(manager, std::memory_order_release);
                 const uint64_t grantArgs[4] = {manager, entry.tag, liveMask, entry.ordinal};
-                vivaap::perf::Inc(&vivaap::perf::Section::attempts);
-                TimedGuest(call, kPublisher, grantArgs, 4, &vivaap::perf::Section::publisher);
-                bool confirmed = TimedGuest(call, kHasMembership, membershipArgs, 2, &vivaap::perf::Section::membership) != 0;
+                api->call_guest(call, kPublisher, grantArgs, 4);
+                bool confirmed = api->call_guest(call, kHasMembership, membershipArgs, 2) != 0;
                 if (seed && confirmed) {
                     uint32_t remaining = 0, canonicalRow = 0;
                     List canonical;
@@ -737,10 +705,7 @@ void OnShopRefresh(RexFabricCall* call, void*) {
             WarnPaperPetsOnce(8, "Paper Pets publication deferred: shop or player manager qualification failed.");
         }
     }
-    {
-        vivaap::perf::Original perfOriginal;
-        api->call_next(call);
-    }
+    api->call_next(call);
 }
 } // anonymous namespace
 

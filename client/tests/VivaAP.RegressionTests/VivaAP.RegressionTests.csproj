@@ -1,0 +1,43 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+    <RootNamespace>VivaAP.RegressionTests</RootNamespace>
+  </PropertyGroup>
+
+  <!--
+    The managed patch implementations are compiled directly into this test assembly so their
+    internal policy types and patch classes can be exercised without the ReTiP native bridge.
+    The production NativePatchInterop and LogUtility are deliberately excluded and replaced by
+    the simulated implementations in SimulatedInterop.cs.
+  -->
+  <ItemGroup>
+    <Compile Include="../../VivaAP.Client/Patches/Patch.cs" Link="Production/Patch.cs" />
+    <Compile Include="../../VivaAP.Client/Patches/PatchContext.cs" Link="Production/PatchContext.cs" />
+    <Compile Include="../../VivaAP.Client/Patches/Pester/*.cs" Link="Production/Pester/%(Filename)%(Extension)" />
+    <Compile Include="../../VivaAP.Client/Patches/StartingPinata/*.cs" Link="Production/StartingPinata/%(Filename)%(Extension)" />
+    <Compile Include="../../VivaAP.Client/Patches/Tutorial/*.cs" Link="Production/Tutorial/%(Filename)%(Extension)" />
+    <Compile Include="../../VivaAP.Client/Patches/MainMenu/PatchesMainMenu.cs" Link="Production/PatchesMainMenu.cs" />
+    <Compile Include="../../VivaAP.Client/Patches/MainMenu/MainMenuAvailability.cs" Link="Production/MainMenuAvailability.cs" />
+    <Compile Include="../../VivaAP.Client/Models/*.cs" Link="Production/Models/%(Filename)%(Extension)" />
+    <Compile Include="../../VivaAP.Client/Utils/EmbeddedCsvReader.cs" Link="Production/EmbeddedCsvReader.cs" />
+    <Compile Include="../../VivaAP.Client/Utils/GameUtility.cs" Link="Production/GameUtility.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="../../../data/*.csv" LogicalName="VivaAP.Client.Data.%(Filename)%(Extension)" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Archipelago.MultiClient.Net" Version="6.7.1" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
+    <PackageReference Include="xunit" Version="2.9.3" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="3.1.4" />
+  </ItemGroup>
+
+</Project>

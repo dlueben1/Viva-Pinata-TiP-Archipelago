@@ -87,8 +87,8 @@ public static class Mod
                 PesterPolicy.Current.Initialize(localConfiguration, string.IsNullOrWhiteSpace(userDataRoot)
                     ? null : new PesterEntitlementStore(userDataRoot));
                 Starter = starter;
-                var starterPatches = StarterPatch.Create(Starter, managed);
-                var tutorialPatches = TutorialPatch.Create(managed);
+                var starterPatches = PatchStarter.Create(Starter, managed);
+                var tutorialPatches = PatchTutorial.Create(managed);
                 foreach (var patch in starterPatches.Concat(tutorialPatches))
                 {
                     if (NativePatchInterop.IsHookable(patch.Address) != 0) continue;
@@ -105,14 +105,14 @@ public static class Mod
                 }
 
                 PatchManager.Start(
-                    [.. SeedosPatches.Create(), new Patch_SeedBagAdmission(), new Patch_SeedBagMembership(),
-                        new Patch_SeedBagEligibility(),
-                        new Patch_MainMenuSetup(), new Patch_MainMenuSelection(), new Patch_MainMenuPresentation(),
-                        new Patch_CoinRewards(), .. NotificationNative.Create(), .. UniversalBait.Create(),
+                    [.. PatchesSeedos.Create(), new PatchSeedBagAdmission(), new PatchSeedBagMembership(),
+                        new PatchSeedBagEligibility(),
+                        new PatchMainMenuSetup(), new PatchMainMenuSelection(), new PatchMainMenuPresentation(),
+                        new PatchCoinRewards(), .. NotificationNative.Create(), .. UniversalBait.Create(),
                         .. PesterNative.Create(), .. starterPatches, .. tutorialPatches],
-                    [.. SeedosPatches.Dependencies, .. Patch_SeedBagEligibility.Dependencies,
-                        .. MainMenuAvailability.Dependencies, Patch_CoinRewards.Credit, .. UniversalBait.Dependencies,
-                        .. PesterNative.Dependencies, .. TutorialPatch.Dependencies(managed)]
+                    [.. PatchesSeedos.Dependencies, .. PatchSeedBagEligibility.Dependencies,
+                        .. MainMenuAvailability.Dependencies, PatchCoinRewards.Credit, .. UniversalBait.Dependencies,
+                        .. PesterNative.Dependencies, .. PatchTutorial.Dependencies(managed)]
                 );
                 // Emitted only after the native API successfully registers the complete patch set.
                 LogUtility.Info($"[Tutorial] Registered [{string.Join(", ", tutorialPatches.Select(p => p.Address.ToString("X8")))}].");

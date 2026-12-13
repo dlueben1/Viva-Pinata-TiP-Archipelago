@@ -1,6 +1,6 @@
 namespace VivaAP.Client.Patches;
 
-internal sealed class Patch_CoinRewards : Patch
+internal sealed class PatchCoinRewards : Patch
 {
     internal static readonly GuestFunction Credit = new(0x8252B960, 2);
     private const uint LocalPlayer = 0x83DBED50;

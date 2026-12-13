@@ -24,7 +24,7 @@ internal static class UniversalBait
     internal static readonly GuestFunction[] Dependencies = [OpenRequirements];
 
     // Register both patches together. A future slot option can select this feature here.
-    internal static Patch[] Create() => [new Patch_BaitCompatibility(), new Patch_BaitJournalText()];
+    internal static Patch[] Create() => [new PatchBaitCompatibility(), new PatchBaitJournalText()];
 
     internal static bool IsValidBait(uint tag) => tag is
         HollyBerryTag or OrangeTag or SnowdropHeadTag or ChiliTag or YamTag or SunflowerSeedTag;

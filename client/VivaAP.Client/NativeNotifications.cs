@@ -3,7 +3,6 @@ using Archipelago.MultiClient.Net.Enums;
 using Archipelago.MultiClient.Net.MessageLog.Messages;
 using Archipelago.MultiClient.Net.Models;
 using Archipelago.MultiClient.Net.Packets;
-using System.Runtime.InteropServices;
 using System.Text;
 using VivaAP.Client.Utils;
 
@@ -170,18 +169,11 @@ internal static class NativeNotifications
 
     internal static void Log(string message)
     {
-        using var perfScope = PerfProfiler.Time(PerfProfiler.Stat.Log);
         ArchipelagoClient.SafeLog($"[AP notifications] {message}");
     }
 
-    [DllImport("user32.dll")]
-    private static extern short GetAsyncKeyState(int key);
-
     private static async Task PumpAsync(CancellationToken cancel)
     {
-        bool debug = Environment.GetEnvironmentVariable("AP_NOTIFICATION_DEBUG") == "1";
-        bool previousSingle = false, previousBatch = false, previousBurst = false, previousLong = false;
-        if (debug) Log("debug enabled: Ctrl+Shift+F9 = one card, F10 = 14 receipts, F11 = 250 receipts, F12 = long names (no grants/checks).");
         try
         {
             using var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(100));
@@ -189,32 +181,9 @@ internal static class NativeNotifications
             {
                 try
                 {
-                    PerfProfiler.ReportIfDue();
-                    bool chord = debug && GetAsyncKeyState(0x11) < 0 && GetAsyncKeyState(0x10) < 0;
-                    bool single = chord && GetAsyncKeyState(0x78) < 0;
-                    bool batch = chord && GetAsyncKeyState(0x79) < 0;
-                    bool burst = chord && GetAsyncKeyState(0x7A) < 0;
-                    bool longNames = chord && GetAsyncKeyState(0x7B) < 0;
-                    lock (Gate)
-                    {
-                        long now = Environment.TickCount64;
-                        FlushBatch(now);
-                        if (active != null && single && !previousSingle)
-                            Enqueue("You received Carrot Seeds from Doug!", "You received Carrot Seeds from Doug! (Presentation debug; no item was granted.)");
-                        int count = batch && !previousBatch ? 14 : burst && !previousBurst ? 250 : 0;
-                        if (active != null && count != 0)
-                        {
-                            for (int i = 0; i < count; i++) Receive("Carrot Seeds", "Doug (debug)", now);
-                            Log($"simulated {count} receipts for presentation only; waiting for the fixed window.");
-                        }
-                        if (active != null && longNames && !previousLong)
-                            Enqueue("Sent Extremely Long Rocketbarrel Boost Name to Doug!",
-                                "Completing Chippopotamus (Master Romancer) with an extremely long location name sent Extremely Long Rocketbarrel Boost Name to Doug [AP] {player} <name> Piñata! (Presentation debug; no check or item was granted.)");
-                    }
-                    previousSingle = single;
-                    previousBatch = batch;
-                    previousBurst = burst;
-                    previousLong = longNames;
+                    // A batch also needs closing when its window elapses with no later receipt
+                    // to flush it.
+                    lock (Gate) FlushBatch(Environment.TickCount64);
                 }
                 catch (Exception ex) { Log($"presentation worker: {ex.Message}"); }
             }

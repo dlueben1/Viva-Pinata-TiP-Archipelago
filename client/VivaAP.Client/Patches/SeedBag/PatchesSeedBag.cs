@@ -2,7 +2,98 @@ using VivaAP.Client.Utils;
 
 namespace VivaAP.Client.Patches.SeedBag;
 
-internal sealed class Patch_SeedBagEligibility : Patch
+// Seed bag entitlement patches: admission records one seed's receipt state, membership
+// replays that record, and eligibility validates the whole seed pool for the bag host.
+
+#region Bag admission
+
+internal sealed class PatchSeedBagAdmission : Patch
+{
+    [ThreadStatic]
+    private static (uint Tag, bool Received)? pendingMembership;
+
+    public override uint Address => 0x823056C8;
+
+    public override void Execute(PatchContext context)
+    {
+        var previous = pendingMembership;
+        // Every admission owns its scope, including unrelated nested admissions.
+        pendingMembership = null;
+        try
+        {
+            uint bag = context.GetGuestAddress(3);
+            ulong tag = context.GetGpr(4);
+            if (context.ReadUInt32(PatchContext.Add(bag, 0xEC4)) == 0x27 &&
+                context.ReadUInt32(PatchContext.Add(bag, 0xEC8)) == 0x1C)
+            {
+                var seed = GameUtility.ShopSeedLookupTable.Values.FirstOrDefault(item => item.NativeTag == tag);
+                if (seed != null)
+                {
+                    bool received = Mod.Tutorial.OwnsSeed(seed.NativeTag) || ArchipelagoClient.ReceivedItems.Any(item =>
+                        item.ItemId >= (long)APItemType.Seed &&
+                        item.ItemId < (long)APItemType.Accessory &&
+                        item.ItemDisplayName == seed.DisplayName);
+                    pendingMembership = (seed.NativeTag, received);
+                }
+            }
+
+            context.CallOriginal();
+        }
+        finally
+        {
+            pendingMembership = previous;
+        }
+    }
+
+    public override void OnFailure(PatchContext context)
+    {
+        // The framework's original fallback must also be isolated from an outer admission.
+        var previous = pendingMembership;
+        pendingMembership = null;
+        try { base.OnFailure(context); }
+        finally { pendingMembership = previous; }
+    }
+
+    internal static bool TryConsumeMembership(ulong tag, out bool received)
+    {
+        if (pendingMembership is { } pending && pending.Tag == tag)
+        {
+            pendingMembership = null;
+            received = pending.Received;
+            return true;
+        }
+
+        received = false;
+        return false;
+    }
+}
+
+#endregion
+
+#region Seed membership
+
+internal sealed class PatchSeedBagMembership : Patch
+{
+    public override uint Address => 0x825B2508;
+
+    public override void Execute(PatchContext context)
+    {
+        if (PatchSeedBagAdmission.TryConsumeMembership(context.GetGpr(4), out bool received))
+        {
+            context.SetGpr(3, received ? 1u : 0u);
+            context.SkipOriginal();
+            return;
+        }
+
+        context.CallOriginal();
+    }
+}
+
+#endregion
+
+#region Bag eligibility
+
+internal sealed class PatchSeedBagEligibility : Patch
 {
     private const uint FirstSeed = 431, EndSeed = 497;
     private static readonly HashSet<uint> controlledTags = GameUtility.ShopSeedLookupTable.Values
@@ -81,3 +172,5 @@ internal sealed class Patch_SeedBagEligibility : Patch
         return stats != 0 && context.ReadUInt32(PatchContext.Add(stats, 0x380)) == 0;
     }
 }
+
+#endregion
