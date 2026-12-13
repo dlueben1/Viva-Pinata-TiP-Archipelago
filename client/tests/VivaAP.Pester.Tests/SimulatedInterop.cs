@@ -3,7 +3,6 @@ using VivaAP.Client.Utils;
 
 namespace VivaAP.Client.Utils
 {
-    internal static class PerfProfiler { internal static void GuestAccess(uint operation) { } }
     internal static class LogUtility
     {
         internal static readonly List<string> Messages = [];
