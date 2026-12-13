@@ -117,12 +117,21 @@ class ProfessorPester(Choice):
 
 
 class Tutorial(Toggle):
-    """Play Langston's three introductory challenges with manual acceptance and no Skip.
+    """Toggles whether Langston's three introductory challenges are disabled or required.
 
-    Start with Bispotti Home Blueprints, Poppy Seeds and Daisy Seeds when enabled.
-    Disabled starts without tutorial challenges, compensation or starter Poppies.
-    Experimental. Gameplay validation is pending. Requires a new managed profile.
+    Unlike the Vanilla game, this can't be a game-time decision, because it would affect
+    how logic/item distribution is handled.
+
+    If you select "false", the tutorial challenges are disabled, and there are no Poppies
+    in your starting gardens. Poppy Seeds will be shuffled into the Multiworld, and you
+    won't receive the three post office packages for the tutorial items (Sweetle, Bispotti,
+    and Bispotti Home).
+
+    If you select "true", you start with Bispotti Home Blueprints, Poppy Seeds and Daisy Seeds
+    unlocked from the start. But, you **must** complete the tutorial missions as they cannot be
+    skipped.
     """
+
     display_name = "Tutorial"
     default = 0
 
@@ -151,7 +160,9 @@ class StartingPinata(Choice):
     def from_any(cls, data):
         # Choice stringifies Python None, which would silently empty the pen.
         if data is None:
-            raise KeyError("Use starting_pinata: none for an empty pen, or random-vanilla for a species.")
+            raise KeyError(
+                "Use starting_pinata: none for an empty pen, or random-vanilla for a species."
+            )
         return super().from_any(data)
 
 
