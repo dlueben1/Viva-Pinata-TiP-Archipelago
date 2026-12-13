@@ -392,6 +392,44 @@ public class StartingGardenTests
     }
 
     [Fact]
+    public void StarterHooksCompleteTheValidatedReplacementWhenArgumentRollbackFails()
+    {
+        ArmStartAnimalPen();
+        Patch[] hooks = StarterPatch.Create(LocalStarter(RaisantStarter));
+        const uint nativeStarterTag = 43; // Pretztail
+        const uint replacementTag = 3; // Raisant
+        const uint writeRegisterOperation = 2;
+        const uint callOriginalOperation = 7;
+
+        WithinStartAnimalPen(hooks, group =>
+        {
+            int registerWrites = 0;
+            int originalAttempts = 0;
+
+            // The replacement write succeeds, but the first original call and the
+            // subsequent attempt to restore the native starter tag both fail.
+            NativePatchInterop.FailAccess = (operation, _) =>
+                (operation == writeRegisterOperation && ++registerWrites == 2) ||
+                (operation == callOriginalOperation && ++originalAttempts == 1);
+
+            try
+            {
+                uint result = InvokePatch(hooks[2], TagArguments(group, nativeStarterTag), () =>
+                    Assert.Equal((ulong)replacementTag, NativePatchInterop.Gpr[4]));
+
+                // InvokePatch also verifies that the native original completes exactly once.
+                Assert.Equal(replacementTag, result);
+                Assert.Equal(2, registerWrites);
+                Assert.Equal(2, originalAttempts);
+            }
+            finally
+            {
+                NativePatchInterop.FailAccess = null;
+            }
+        });
+    }
+
+    [Fact]
     public void StarterHooksNeverRetryAnOriginalThatThrew()
     {
         ArmStartAnimalPen();
