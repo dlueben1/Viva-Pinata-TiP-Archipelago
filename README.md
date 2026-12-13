@@ -40,6 +40,7 @@
    ------ `managed`
    ------ `plugins`
    ------ `textures`
+   ------ `icon.png`
    ------ `mod.toml`
    ```
 

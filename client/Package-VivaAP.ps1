@@ -22,6 +22,7 @@ $version = $Matches[1]
 # Verify that the deployed mod is complete
 $requiredFiles = @(
     "mod.toml",
+    "icon.png",
     "plugins\VivaAP.Bridge.dll",
     "managed\VivaAP.Client.dll",
     "managed\VivaAP.Client.deps.json",

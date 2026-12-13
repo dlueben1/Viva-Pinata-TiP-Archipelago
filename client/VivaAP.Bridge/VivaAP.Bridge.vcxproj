@@ -150,6 +150,8 @@ if not exist "$(VivaApModRoot)\plugins" (
 
 copy /Y "$(ProjectDir)..\VivaAP\mod.toml" "$(VivaApModRoot)\mod.toml" || exit /b 1
 
+copy /Y "$(ProjectDir)..\..\world\vp_tip\VPTIP_AP_Logo_Squared.png" "$(VivaApModRoot)\icon.png" || exit /b 1
+
 copy /Y "$(TargetPath)" "$(VivaApModRoot)\plugins\VivaAP.Bridge.dll" || exit /b 1
 
 echo [VivaAP] Native bridge deployed successfully to $(VivaApModRoot).</Command>
@@ -188,6 +190,8 @@ if not exist "$(VivaApModRoot)\plugins" (
 )
 
 copy /Y "$(ProjectDir)..\VivaAP\mod.toml" "$(VivaApModRoot)\mod.toml" || exit /b 1
+
+copy /Y "$(ProjectDir)..\..\world\vp_tip\VPTIP_AP_Logo_Squared.png" "$(VivaApModRoot)\icon.png" || exit /b 1
 
 copy /Y "$(TargetPath)" "$(VivaApModRoot)\plugins\VivaAP.Bridge.dll" || exit /b 1
 
