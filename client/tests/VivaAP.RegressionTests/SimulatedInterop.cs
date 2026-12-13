@@ -29,8 +29,8 @@ namespace VivaAP.Client.Interop
     // injects the failures that a real bridge can produce.
     internal static unsafe class NativePatchInterop
     {
-        // Guest memory layout used by the regression tests. Guest pointers are 32-bit and
-        // little-endian only in this simulation; real guests are big-endian.
+        // Guest memory layout used by the regression tests. Guest pointers are 32-bit,
+        // and simulated guest memory uses big-endian byte order, matching the retail game.
         internal const uint Workspace = 0x10000, Controller = 0x20000, Actor = 0x80000;
 
         // Guest functions the production patches are allowed to call. Any other address is a
