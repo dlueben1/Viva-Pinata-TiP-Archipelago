@@ -18,6 +18,7 @@ namespace VivaAP.Client.Interop
         private static int processedItems;
         private static bool started;
         private static bool attempted;
+
         #region Native Functions
 
         [DllImport(
@@ -106,8 +107,12 @@ namespace VivaAP.Client.Interop
         {
             lock (ReceiptGate)
             {
-                if (started) return;
-                if (attempted) throw new InvalidOperationException("Native shop initialization previously failed.");
+                if (started)
+                    return;
+                if (attempted)
+                    throw new InvalidOperationException(
+                        "Native shop initialization previously failed."
+                    );
                 attempted = true;
                 PrepareItems();
                 started = true;
@@ -242,7 +247,8 @@ namespace VivaAP.Client.Interop
                     return;
                 // Index-zero replay can queue old receipts without firing their events. Use
                 // receipt positions, not the queue head, and never replay an applied position.
-                while (helper.Any()) helper.DequeueItem();
+                while (helper.Any())
+                    helper.DequeueItem();
                 var history = helper.AllItemsReceived;
                 ArchipelagoClient.RefreshReceivedItems(history);
                 while (processedItems < history.Count)
@@ -256,11 +262,13 @@ namespace VivaAP.Client.Interop
         private static void HandleItem(ItemInfo item)
         {
             // The receipt still occupies its real position and can notify normally.
-            if (Mod.Tutorial.Owns(item.ItemId)) return;
+            if (Mod.Tutorial.Owns(item.ItemId))
+                return;
             // Permanent host policy is reconciled independently of this processing
             // cursor, including historical receipts. The normal notification adapter
             // still presents the item; it has no shop ownership to publish.
-            if (item.ItemId == Patches.Pester.PesterPolicy.ScareAwayItem) return;
+            if (item.ItemId == Patches.Pester.PesterPolicy.ScareAwayItem)
+                return;
             // Determine what category the item is from
             APItemType? category = ItemUtility.ClassifyItem(item);
 

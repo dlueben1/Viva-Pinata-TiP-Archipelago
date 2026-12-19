@@ -2,7 +2,7 @@ using VivaAP.Client.Patches.Tutorial;
 
 namespace VivaAP.Client.Patches.StartingPinata;
 
-internal sealed class StarterPatch : Patch
+internal sealed class PatchStarter : Patch
 {
     private const uint AddFeature = 0x823D7C38, AddGroup = 0x823D7E90, AddTag = 0x823D8050;
     private const uint Tutorial = 0x83DBED7C, JustForFun = 0x83DBED80;
@@ -10,13 +10,13 @@ internal sealed class StarterPatch : Patch
     private long lastWarning;
     public override uint Address { get; }
     private readonly TutorialSession? session;
-    private StarterPatch(uint address, StarterConfiguration choice, TutorialSession? session) =>
+    private PatchStarter(uint address, StarterConfiguration choice, TutorialSession? session) =>
         (Address, this.choice, this.session) = (address, choice, session);
 
     internal static Patch[] Create(StarterConfiguration choice, TutorialSession? session = null) =>
         choice == StarterConfiguration.Native && session is not { Enabled: false }
-            ? [] : [new StarterPatch(AddFeature, choice, session), new StarterPatch(AddGroup, choice, session),
-                new StarterPatch(AddTag, choice, session)];
+            ? [] : [new PatchStarter(AddFeature, choice, session), new PatchStarter(AddGroup, choice, session),
+                new PatchStarter(AddTag, choice, session)];
 
     // Valid only while call_next is executing on this thread. A pen has no
     // Record yet. A group authorizes one direct child with these exact vectors.

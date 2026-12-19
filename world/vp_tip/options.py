@@ -100,20 +100,7 @@ class TIPProgressionBalancing(ProgressionBalancing):
 
 # endregion
 
-
-class ProfessorPester(Choice):
-    """Controls Professor Pester's appearances in your garden.
-
-    Vanilla: Professor Pester appears and behaves normally.
-    Shuffle: An item is added to the item pool that permanently scares Professor Pester away when received.
-    Disable: Professor Pester never appears.
-    """
-
-    display_name = "Professor Pester"
-    option_vanilla = 0
-    option_shuffle = 1
-    option_disable = 2
-    default = option_disable
+# region Starting Conditions
 
 
 class Tutorial(Toggle):
@@ -166,11 +153,34 @@ class StartingPinata(Choice):
         return super().from_any(data)
 
 
+# endregion
+
+# region Quality of Life
+
+
+class ProfessorPester(Choice):
+    """Controls Professor Pester's appearances in your garden.
+
+    Vanilla: Professor Pester appears and behaves normally.
+    Shuffle: An item is added to the item pool that permanently scares Professor Pester away when received.
+    Disable: Professor Pester never appears.
+    """
+
+    display_name = "Professor Pester"
+    option_vanilla = 0
+    option_shuffle = 1
+    option_disable = 2
+    default = option_disable
+
+
+# endregion
+
+
 @dataclass
 class TIPOptions(PerGameCommonOptions):
     goals: Goals
     exclude_locations: TIPExcludeLocations
     progression_balancing: TIPProgressionBalancing
-    professor_pester: ProfessorPester
     starting_pinata: StartingPinata
     tutorial: Tutorial
+    professor_pester: ProfessorPester

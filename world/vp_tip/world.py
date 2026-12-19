@@ -38,7 +38,10 @@ from .locations import (
 
 
 class TIPWebWorld(WebWorld):
-    option_groups = [OptionGroup("Quality of Life", [ProfessorPester, StartingPinata, Tutorial])]
+    option_groups = [
+        OptionGroup("Starting Conditions", [StartingPinata, Tutorial]),
+        OptionGroup("Quality of Life", [ProfessorPester]),
+    ]
 
 
 class TIPWorld(World):
@@ -86,7 +89,8 @@ class TIPWorld(World):
             self.tutorial_enabled = bool(self.options.tutorial.value)
             inventory = self.options.start_inventory.value
             self.tutorial_starts = tuple(
-                code for code, name in TUTORIAL_ITEMS.items()
+                code
+                for code, name in TUTORIAL_ITEMS.items()
                 if self.tutorial_enabled or inventory.get(name, 0) > 0
             )
             # AP processes start_inventory after generate_early. These are unique
@@ -109,7 +113,9 @@ class TIPWorld(World):
         if self.resolved_starting_pinata is None:
             choice = self.options.starting_pinata.current_key
             self.resolved_starting_pinata = (
-                self.random.choice(tuple(STARTER_TAGS)) if choice == "random-vanilla" else choice
+                self.random.choice(tuple(STARTER_TAGS))
+                if choice == "random-vanilla"
+                else choice
             )
 
     def create_regions(self) -> None:
@@ -158,7 +164,9 @@ class TIPWorld(World):
 
     def create_item(self, name: str) -> TIPItem:
         """Creates an item instance based on its name"""
-        if name == self.glitches_item_name and getattr(self.multiworld, "generation_is_fake", False):
+        if name == self.glitches_item_name and getattr(
+            self.multiworld, "generation_is_fake", False
+        ):
             return TIPItem(name, ItemClassification.progression, None, self.player)
         data = all_items[name]
         return TIPItem(name, data.classification, data.code, self.player)
@@ -178,18 +186,26 @@ class TIPWorld(World):
 
         # Use the actual precollection list, including AP's user-specified starts.
         starting = {TUTORIAL_ITEMS[code] for code in self.tutorial_starts}
-        existing = {item.name for item in self.multiworld.precollected_items[self.player]}
+        existing = {
+            item.name for item in self.multiworld.precollected_items[self.player]
+        }
         for code in self.tutorial_starts:
             name = TUTORIAL_ITEMS[code]
             if name not in existing:
                 self.multiworld.push_precollected(self.create_item(name))
 
-        items = [self.create_item(name) for name in pinata_home_blueprints if name not in starting]
+        items = [
+            self.create_item(name)
+            for name in pinata_home_blueprints
+            if name not in starting
+        ]
         items.extend([self.create_item(name) for name in candy_items])
         items.extend([self.create_item(name) for name in garden_items])
         items.extend([self.create_item(name) for name in produce_items])
         items.extend([self.create_item(name) for name in paperpet_items])
-        items.extend(self.create_item(name) for name in seed_items if name not in starting)
+        items.extend(
+            self.create_item(name) for name in seed_items if name not in starting
+        )
         if self.options.professor_pester == ProfessorPester.option_shuffle:
             items.append(self.create_item("Scare Away Prof. Pester"))
 
@@ -221,7 +237,10 @@ class TIPWorld(World):
             "starting_pinata": starter_configuration(self.resolved_starting_pinata),
         }
         if self.tutorial_enabled is not None:
-            config.update(tutorial=self.tutorial_enabled, tutorial_start_items=list(self.tutorial_starts))
+            config.update(
+                tutorial=self.tutorial_enabled,
+                tutorial_start_items=list(self.tutorial_starts),
+            )
         return config
 
     def fill_slot_data(self) -> dict:

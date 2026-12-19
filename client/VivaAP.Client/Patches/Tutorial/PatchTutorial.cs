@@ -34,14 +34,14 @@ internal sealed class TutorialSession(TutorialProfile profile, bool enabled)
     }
 }
 
-internal sealed class TutorialPatch(uint address, TutorialSession session) : Patch
+internal sealed class PatchTutorial(uint address, TutorialSession session) : Patch
 {
     private const uint Availability = 0x823ACE08, Skip = 0x823ACFC8;
     private const uint Factory = 0x823AD7A0, Transition = 0x823AD890;
     private static readonly GuestFunction Host = new(0x8252ECD0, 0), Assign = new(0x8258AE40, 2);
     internal static Patch[] Create(TutorialSession? s) => s == null ? [] : s.Enabled
-        ? [new TutorialPatch(Availability, s), new TutorialPatch(Skip, s)]
-        : [new TutorialPatch(Factory, s), new TutorialPatch(Transition, s)];
+        ? [new PatchTutorial(Availability, s), new PatchTutorial(Skip, s)]
+        : [new PatchTutorial(Factory, s), new PatchTutorial(Transition, s)];
     internal static GuestFunction[] Dependencies(TutorialSession? s) => s is { Enabled: false } ? [Host, Assign] : [];
     public override uint Address => address;
     [ThreadStatic] private static uint factoryController;
