@@ -601,8 +601,13 @@ def get_pinata_requirement_rules(world, options):
 
     pigxie = {
         "Pigxie (Resident)": CanReachLocation("Rashberry (Romance)")
-        & CanReachLocation("Swanana (Romance)"),
-        "Pigxie (Romance)": Has("Bullrush Flower") & Has("Oak Seeds") & Has("Tap Shoes"),
+        & CanReachLocation("Swanana (Romance)")
+        & Ownable("Swanana")
+        & Ownable("Rashberry")
+        & Has("Pigxie Home Blueprints"),
+        "Pigxie (Romance)": Has("Bullrush Flower")
+        & Has("Oak Seeds")
+        & Has("Tap Shoes"),
         "Pigxie (Variant #1)": Has("Bluebell Seeds"),
         "Pigxie (Variant #2)": Has("Poppy Seeds"),
         "Pigxie (Variant #3)": Has("Gooseberry Fool"),
@@ -1098,6 +1103,8 @@ def get_universal_pinata_rules(world):
         # Party requires Residency and Candy
         # TODO: Eventually we could factor in other ways to make Pinatas happy...
         if party in locations and resident in locations:
-            rules[party] = CanReachLocation(resident) & (Has("Joy Candy") | Has("Happy Candy"))
+            rules[party] = CanReachLocation(resident) & (
+                Has("Joy Candy") | Has("Happy Candy")
+            )
 
     return rules
