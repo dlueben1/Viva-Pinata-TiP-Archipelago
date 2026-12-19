@@ -11,4 +11,5 @@
     <BuildDependency Project="../VivaAP.Client/VivaAP.Client.csproj" />
   </Project>
   <Project Path="../VivaAP.Client/VivaAP.Client.csproj" />
+  <Project Path="../tests/VivaAP.RegressionTests/VivaAP.RegressionTests.csproj" />
 </Solution>
