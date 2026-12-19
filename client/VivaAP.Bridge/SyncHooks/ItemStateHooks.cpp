@@ -11,29 +11,164 @@
 #include <cstring>
 #include <intrin.h>
 #include <mutex>
+#include <string>
 #include <vector>
 
 namespace {
+#pragma region Retail guest addresses and identifiers
 // RETAIL guest addresses. Do not use with another recomp/runtime until revalidated.
-constexpr uint32_t kReelBuilder       = 0x823652A8;
-constexpr uint32_t kPlacementValidate = 0x822D6E00;
-constexpr uint32_t kSelectItem        = 0x823673F0;
-constexpr uint32_t kAccessoryColours  = 0x82365DD8;
-constexpr uint32_t kShopAction        = 0x824027F8;
-constexpr uint32_t kShopRefresh       = 0x825B3688;
-constexpr uint32_t kPublisher         = 0x825B1990;
-constexpr uint32_t kHasMembership     = 0x825B2508;
-constexpr uint32_t kTopGarden         = 0x824E1158;
-constexpr uint32_t kHostPlayer        = 0x8252ECD0;
-constexpr uint32_t kWillyCallback     = 0x824027A8;
-constexpr uint32_t kLocalPlayer       = 0x83DBED50;
-constexpr uint32_t kModeFlags         = 0x83DBED7C;
-constexpr uint32_t kLiveSlots[]       = {0x82C4A4EC, 0x82C4A4F0, 0x82C4A4F4};
+constexpr uint32_t kReelBuilderAddress       = 0x823652A8;
+constexpr uint32_t kPlacementValidateAddress = 0x822D6E00;
+constexpr uint32_t kSelectItemAddress        = 0x823673F0;
+constexpr uint32_t kAccessoryColoursAddress  = 0x82365DD8;
+constexpr uint32_t kShopActionAddress        = 0x824027F8;
+constexpr uint32_t kShopRefreshAddress       = 0x825B3688;
+constexpr uint32_t kPublisherAddress         = 0x825B1990;
+constexpr uint32_t kHasMembershipAddress     = 0x825B2508;
+constexpr uint32_t kTopGardenAddress         = 0x824E1158;
+constexpr uint32_t kHostPlayerAddress        = 0x8252ECD0;
+constexpr uint32_t kWillyCallbackAddress     = 0x824027A8;
+constexpr uint32_t kLocalPlayerPointerAddress = 0x83DBED50;
+constexpr uint32_t kModeFlagsAddress         = 0x83DBED7C;
+// Live session slots checked for the multiplayer flag in OrdinarySinglePlayer().
+constexpr uint32_t kLiveSessionSlotAddresses[] = {0x82C4A4EC, 0x82C4A4F0, 0x82C4A4F4};
 
-constexpr uint32_t kLottie = 0, kWilly = 4, kPaperPets = 5;
-constexpr uint32_t kHouseClass = 0x13, kAccessoryClass = 4, kSeedClass = 28;
-constexpr uint32_t kHouseRowSize = 0x24, kPointerRowSize = 4;
-constexpr uint32_t kMaxRows = 1024, kMaxEntries = 629;
+// Shop selector values passed to the hooked shop functions.
+constexpr uint32_t kLottieShopId = 0, kWillyShopId = 4, kPaperPetsShopId = 5;
+
+// Item classes used by the registered entries in this file.
+constexpr uint32_t kHouseItemClass = 0x13, kAccessoryItemClass = 4, kSeedItemClass = 28;
+// Registration rejects item classes at or above this value for Lottie entries.
+// The bound itself is an existing registration contract; its origin is not documented here.
+constexpr uint32_t kLottieItemClassUpperBoundExclusive = 45;
+#pragma endregion
+
+#pragma region Guest memory layout
+// Guest addresses below 0x10000 are rejected by the guarded readers.
+constexpr uint32_t kMinimumGuestAddress = 0x10000;
+constexpr uint32_t kWordSize = 4;
+
+// Shop and reel rows (house/catalog/canonical/reel lists all use this stride).
+constexpr uint32_t kShopRowSize = 0x24;
+// Pending-queue lists store one guest row pointer per entry.
+constexpr uint32_t kPointerRowSize = 4;
+constexpr uint32_t kMaximumListRows = 1024;
+constexpr uint32_t kMaximumEntries = 629;
+
+// Fields of a 0x24-byte shop/reel row. Field +8 and the Willy-only field +0x14
+// are compared against the values recorded at registration time; their
+// meanings are not documented in the research notes, so they are not named
+// semantically here.
+constexpr uint32_t kRowTagOffset = 0;
+constexpr uint32_t kRowItemClassOffset = 4;
+constexpr uint32_t kRowField8Offset = 8;
+constexpr uint32_t kRowWillyFieldOffset = 0x14;
+constexpr uint32_t kRowOrdinalOffset = 0x10;
+constexpr uint32_t kRowCatalogBackLinkOffset = 0x20;
+// The ordinary selection path renders Sold Out when this word is zero.
+constexpr uint32_t kRowSoldOutFlagOffset = 0x18;
+
+// List header: begin pointer at +0, end pointer at +4, element stride at +0xC,
+// element count at +0x10. The header is read as one 0x14-byte block.
+constexpr uint32_t kListHeaderSize = 0x14;
+constexpr uint32_t kListBeginOffset = 0;
+constexpr uint32_t kListEndOffset = 4;
+constexpr uint32_t kListStrideOffset = 0xC;
+constexpr uint32_t kListCountOffset = 0x10;
+
+// Shop controller object.
+constexpr uint32_t kControllerShopIdOffset = 0x348;
+constexpr uint32_t kControllerBuyerOffset = 0xA8;
+constexpr uint32_t kControllerBackLinkOffset = 0x1E4;
+constexpr uint32_t kControllerCatalogAddressOffset = 0x358;
+
+// Shop avatar (the object the controller points back to).
+constexpr uint32_t kAvatarCallbackOffset = 0x1728;
+constexpr uint32_t kAvatarControllerOffset = 0x172C;
+constexpr uint32_t kAvatarCatalogAddressOffset = 0xECC;
+constexpr uint32_t kAvatarReelListOffset = 0xEE4;
+constexpr uint32_t kAvatarModeOffset = 0xEC4;
+constexpr uint32_t kAvatarSelectionMajorOffset = 0xF18;
+constexpr uint32_t kAvatarSelectionMinorOffset = 0xF1C;
+
+// Garden object and its workspace component.
+constexpr uint32_t kGardenWorkspaceOffset = 0x4A00;
+constexpr uint32_t kWorkspaceComponentOffset = 0x8E4;
+constexpr uint32_t kWorkspaceLocalCursorOffset = 0x8FC;
+// Each shop's catalog block sits in the workspace component at this base
+// offset, advancing by the per-shop stride for the shop selector.
+constexpr uint32_t kWorkspaceCatalogBaseOffset = 0x4C0C;
+constexpr uint32_t kWorkspaceCatalogShopStride = 0x28;
+
+// Local player: the pointer at kLocalPlayerPointerAddress leads to the player
+// record, whose state object holds the item manager.
+constexpr uint32_t kPlayerStateOffset = 0x1E70;
+constexpr uint32_t kPlayerStateManagerOffset = 0x2D4;
+// Multiplayer flag inside each live session slot record.
+constexpr uint32_t kLiveSessionMultiplayerFlagOffset = 0x1EC;
+
+// Item manager: pending-queue table at +0x1C and the canonical list at +8.
+constexpr uint32_t kManagerQueueTableOffset = 0x1C;
+constexpr uint32_t kManagerCanonicalListOffset = 8;
+constexpr uint32_t kPendingQueueCount = 8;
+// Queue header: queue type word at +0, followed by a list header at +4.
+constexpr uint32_t kQueueHeaderSize = 0x18;
+constexpr uint32_t kQueueTypeOffset = 0;
+constexpr uint32_t kQueueListHeaderOffset = 4;
+
+// Pending row: the mapped read starts at +4 and covers 0x2C bytes, i.e. the
+// fields from +4 through +0x2F. RowWord() translates a row offset into an
+// offset within that mapped block.
+constexpr uint32_t kPendingRowFirstFieldOffset = 4;
+constexpr uint32_t kPendingRowMappedSize = 0x2C;
+constexpr uint32_t kPendingRowTagOffset = 4;
+constexpr uint32_t kPendingRowLevelOffset = 8;
+constexpr uint32_t kPendingRowAcquisitionOffset = 0xC;
+constexpr uint32_t kPendingRowOrdinalOffset = 0x28;
+constexpr uint32_t kPendingRowLiveMaskOffset = 0x2C;
+
+// Placement preview and placement control.
+constexpr uint32_t kPlacementPreviewTagOffset = 0x84;
+constexpr uint32_t kPlacementPreviewItemClassOffset = 0x88;
+constexpr uint32_t kPlacementControlModeOffset = 0;
+constexpr uint32_t kPlacementControlCursorOffset = 8;
+constexpr uint32_t kPlacementControlTagOffset = 0x354;
+constexpr uint32_t kPlacementControlBuyerOffset = 0x130;
+constexpr uint32_t kPlacementControlControllerOffset = 0x134;
+constexpr uint32_t kPlacementCursorControlOffset = 0xE0;
+#pragma endregion
+
+#pragma region Hook behaviour values
+// Shop action codes handled by OnShopAction. The two codes are the existing
+// hook contract; their game-side meanings are not documented here.
+constexpr uint32_t kShopActionCodeFirst = 0x2E;
+constexpr uint32_t kShopActionCodeSecond = 0x30;
+// Avatar mode value that identifies an open selection reel.
+constexpr uint32_t kAvatarReelMode = 2;
+// Placement control mode value that identifies a placement preview.
+constexpr uint32_t kPlacementPreviewMode = 9;
+// House entries are published from pending queue 5; Lottie and Paper Pets
+// entries from queue 1. Seed queues are validated separately (see
+// SeedQueuesMatch), but seeds still register against queue 1.
+constexpr uint32_t kHouseQueue = 5;
+constexpr uint32_t kLottieQueue = 1;
+constexpr uint32_t kPaperPetsQueue = 1;
+// Paper Pets registration accepts only this pending mask value (existing
+// contract; it is the queue-1 bit, but registration does not use it as a mask).
+constexpr uint32_t kAccessoryRegistrationMask = 0x2;
+// Seed publication expects the entry in pending queues 2 and 3 together
+// (bits 2 and 3), i.e. 0x6. Default seeds instead register with mask 0.
+constexpr uint32_t kPendingSeedExpectedMask = 0x6;
+// Exact (tag, ordinal) pairs accepted as default seeds. Do not generalise:
+// these pairs are the existing registration contract.
+constexpr uint32_t kDefaultSeedTagFirst = 441;
+constexpr uint32_t kDefaultSeedOrdinalFirst = 46;
+constexpr uint32_t kDefaultSeedTagSecond = 442;
+constexpr uint32_t kDefaultSeedOrdinalSecond = 45;
+// Seed tag resolution groups nearby pending rows into one validated map.
+constexpr uint32_t kSeedClusterGap = 0x4000;
+constexpr uint32_t kSeedClusterSpan = 0x40000;
+#pragma endregion
 
 enum Diagnostic : uint32_t {
     SoldOutApplied = 1, PlacementDenied = 2, GrantConfirmed = 4,
@@ -47,9 +182,14 @@ struct Entry {
     uint32_t itemClass = 0;
     uint32_t shop = 0;
     uint32_t queue = 0;
+    // The pending-row field compared against this entry's trigger: the
+    // species for houses, the Gardener level for Lottie and Paper Pets,
+    // and the level for seeds (seeds also check acquisitionTrigger).
     uint32_t trigger = 0;
     uint32_t acquisitionTrigger = 0;
+    // Seeds only: the pending-mask value the entry must be found with.
     uint32_t expectedPendingMask = 0;
+    // AP ownership, published by a managed worker; hooks never set this.
     std::atomic<bool> owned{false};
     // A destructive publication must not be repeated if it failed midway.
     std::atomic<uint32_t> attemptedManager{0};
@@ -57,31 +197,71 @@ struct Entry {
     std::atomic<uint32_t> warnings{0};
 };
 
+#pragma region Hook state
 const RexFabricApi* api = nullptr;
 RexFabricMod* mod = nullptr;
 RexFabricHookId reelHook = 0, placementHook = 0, refreshHook = 0, selectionHook = 0;
 RexFabricHookId colourHook = 0, actionHook = 0;
-std::array<Entry, kMaxEntries> entries;
-uint32_t entryCount = 0;            // Immutable once hooks are installed.
+std::array<Entry, kMaximumEntries> entries;
+uint32_t entryCount = 0;  // Immutable once hooks are installed.
 std::mutex registrationLock;
 std::atomic<bool> active{false};
 // Early publication follows AP ownership at the next matching shop refresh.
 std::atomic<bool> earlyGrantsEnabled{true};
 std::atomic<uint32_t> diagnostics{0};
 std::atomic<uint32_t> reportedPaperPetsWarnings{0};
+// Set while OnShopRefresh publishes grants, so a nested shop refresh on the
+// same thread cannot re-enter the publication loop.
 thread_local bool granting = false;
+#pragma endregion
+
+#pragma region Small shared helpers
+bool HooksActive() { return active.load(std::memory_order_acquire); }
+
+void SetDiagnosticFlag(uint32_t bit) {
+    diagnostics.fetch_or(bit, std::memory_order_relaxed);
+}
+
+bool IsKnownShopId(uint32_t shopId) {
+    return shopId == kLottieShopId || shopId == kWillyShopId || shopId == kPaperPetsShopId;
+}
+
+bool HasEntryForShop(uint32_t shopId) {
+    for (uint32_t i = 0; i < entryCount; ++i)
+        if (entries[i].shop == shopId) return true;
+    return false;
+}
+
+// Workspace-component offset of a shop's catalog block.
+uint32_t CatalogOffsetForShop(uint32_t shopId) {
+    return kWorkspaceCatalogBaseOffset + shopId * kWorkspaceCatalogShopStride;
+}
 
 void WarnPaperPetsOnce(uint32_t bit, const char* message) {
     if ((reportedPaperPetsWarnings.fetch_or(bit, std::memory_order_relaxed) & bit) == 0)
         vivaap::Log(REXFABRIC_LOG_WARN, message);
 }
 
+// Warn at most once per entry for a given warning bit, so a repeatedly
+// failing reel does not flood the log for the same tag.
+void WarnPaperPetsEntryOnce(Entry& entry, uint32_t bit, const std::string& message) {
+    if ((entry.warnings.fetch_or(bit, std::memory_order_relaxed) & bit) == 0)
+        vivaap::Log(REXFABRIC_LOG_WARN, message);
+}
+#pragma endregion
+
+// Narrow a guest 64-bit register value to a usable 32-bit guest address.
+// Out-of-range values become 0, which the guarded readers reject.
 uint32_t GuestAddress(uint64_t value) {
-    return value >= 0x10000 && value <= UINT32_MAX ? static_cast<uint32_t>(value) : 0;
+    return value >= kMinimumGuestAddress && value <= UINT32_MAX ? static_cast<uint32_t>(value) : 0;
 }
 
+// Validate a guest range before handing out a host pointer to it. The
+// range must be word-aligned, committed, non-guard, and within the
+// protection needed (writable when write is set). Hooks only ever read
+// through these pointers; the single write goes through api->write_u32.
 const uint8_t* Map(uint32_t address, uint32_t size, bool write = false) {
-    if (address < 0x10000 || (address & 3) || !size || size - 1 > UINT32_MAX - address)
+    if (address < kMinimumGuestAddress || (address & (kWordSize - 1)) || !size || size - 1 > UINT32_MAX - address)
         return nullptr;
     const auto* begin = static_cast<const uint8_t*>(api->guest_pointer(address));
     const auto* last = static_cast<const uint8_t*>(api->guest_pointer(address + size - 1));
@@ -111,26 +291,29 @@ uint16_t Half(const uint8_t* data) {
     return static_cast<uint16_t>((data[0] << 8) | data[1]);
 }
 bool Read(uint32_t base, uint32_t offset, uint32_t& value) {
-    const auto* data = base >= 0x10000 && offset <= UINT32_MAX - base
-        ? Map(base + offset, 4) : nullptr;
+    const auto* data = base >= kMinimumGuestAddress && offset <= UINT32_MAX - base
+        ? Map(base + offset, kWordSize) : nullptr;
     if (!data) return false;
     value = Word(data);
     return true;
 }
 
 struct List { uint32_t begin{}, end{}; const uint8_t* rows{}; };
+// A list header is trusted only if its stride matches the caller's
+// expectation and its begin/end span is exactly count * stride, so a stale
+// or foreign pointer cannot be walked as a shop row list.
 bool ListFromHeader(const uint8_t* header, uint32_t stride, List& list) {
-    if (Half(header + 0xc) != stride) return false;
-    list.begin = Word(header);
-    list.end = Word(header, 4);
-    const uint32_t count = Half(header + 0x10);
-    if (count > kMaxRows || list.end < list.begin || list.end - list.begin != count * stride)
+    if (Half(header + kListStrideOffset) != stride) return false;
+    list.begin = Word(header + kListBeginOffset);
+    list.end = Word(header + kListEndOffset);
+    const uint32_t count = Half(header + kListCountOffset);
+    if (count > kMaximumListRows || list.end < list.begin || list.end - list.begin != count * stride)
         return false;
     list.rows = count ? Map(list.begin, count * stride) : nullptr;
     return count == 0 || list.rows != nullptr;
 }
 bool ReadList(uint32_t address, uint32_t stride, List& list) {
-    const auto* header = Map(address, 0x14);
+    const auto* header = Map(address, kListHeaderSize);
     return header && ListFromHeader(header, stride, list);
 }
 bool Disjoint(const List& a, const List& b) { return a.end <= b.begin || b.end <= a.begin; }
@@ -141,92 +324,153 @@ Entry* FindEntry(uint32_t tag) {
     return nullptr;
 }
 
+// Every shop hook is scoped to an ordinary single-player garden. The
+// mode flags must both be zero, a local player must exist, and no live
+// session slot may carry the multiplayer flag. Multiplayer gardens are
+// deliberately left entirely to the native game.
 bool OrdinarySinglePlayer() {
-    uint32_t local = 0;
-    const auto* modes = Map(kModeFlags, 8);
-    if (!modes || Word(modes) || Word(modes, 4) ||
-        !Read(kLocalPlayer, 0, local) || !local) return false;
-    for (uint32_t slot : kLiveSlots) {
+    uint32_t localPlayer = 0;
+    const auto* modeFlagsData = Map(kModeFlagsAddress, 8);
+    if (!modeFlagsData || Word(modeFlagsData) || Word(modeFlagsData, kWordSize) ||
+        !Read(kLocalPlayerPointerAddress, 0, localPlayer) || !localPlayer) return false;
+    for (uint32_t slotAddress : kLiveSessionSlotAddresses) {
         uint32_t session = 0, multiplayer = 0;
-        if (!Read(slot, 0, session) ||
-            (session && (!Read(session, 0x1ec, multiplayer) || multiplayer))) return false;
+        if (!Read(slotAddress, 0, session) ||
+            (session && (!Read(session, kLiveSessionMultiplayerFlagOffset, multiplayer) || multiplayer))) return false;
     }
     return true;
 }
 
-bool ReadPlayerManager(uint32_t& manager, uint32_t& local) {
+bool ReadPlayerManager(uint32_t& manager, uint32_t& localPlayer) {
     uint32_t state = 0;
-    manager = local = 0;
-    return OrdinarySinglePlayer() && Read(kLocalPlayer, 0, local) && local &&
-        Read(local, 0x1e70, state) && state &&
-        Read(state, 0x2d4, manager) && manager >= 0x10000;
+    manager = localPlayer = 0;
+    return OrdinarySinglePlayer() && Read(kLocalPlayerPointerAddress, 0, localPlayer) && localPlayer &&
+        Read(localPlayer, kPlayerStateOffset, state) && state &&
+        Read(state, kPlayerStateManagerOffset, manager) && manager >= kMinimumGuestAddress;
 }
 
-// The shop/reel/catalog are separate 0x24-byte lists. Do not edit canonical records.
+// The shop/reel/catalog are separate lists of 0x24-byte rows. Do not edit canonical records.
+// FindRecord reports the unique matching row, or fails on a duplicate or on
+// any field that disagrees with the registered entry. A missing row is
+// success with match == 0, so callers distinguish "absent" from "bad".
 bool FindRecord(const List& list, const Entry& entry, uint32_t& match) {
     match = 0;
-    for (uint32_t row = list.begin; row < list.end; row += kHouseRowSize) {
+    for (uint32_t row = list.begin; row < list.end; row += kShopRowSize) {
         const auto* data = list.rows + (row - list.begin);
-        if (Word(data) != entry.tag) continue;
-        if (match || Word(data, 4) != entry.itemClass || Word(data, 8) != 0 ||
-            Word(data, 0x10) != entry.ordinal ||
-            (entry.shop == kWilly && Word(data, 0x14) != 0))
+        if (Word(data + kRowTagOffset) != entry.tag) continue;
+        if (match || Word(data + kRowItemClassOffset) != entry.itemClass ||
+            Word(data + kRowField8Offset) != 0 ||
+            Word(data + kRowOrdinalOffset) != entry.ordinal ||
+            (entry.shop == kWillyShopId && Word(data + kRowWillyFieldOffset) != 0))
             return false;
         match = row;
     }
     return true;
 }
 
+// FindRecord plus a presence requirement: true only for exactly one row.
+bool TryFindRecord(const List& list, const Entry& entry, uint32_t& match) {
+    return FindRecord(list, entry, match) && match != 0;
+}
+
 struct Shop { uint32_t buyer{}, catalogAddress{}, workspace{}; List catalog, canonical; };
 
+// Qualify a shop controller for a specific shop selector and resolve the
+// catalog and canonical lists it points at. The read order matters: the
+// garden is fetched from the game only after the controller's shop id and
+// buyer have been confirmed, and the catalog address must be exactly the
+// block derived from the garden workspace. The catalog and canonical lists
+// must not overlap, so a row found in one can never be mistaken for a row
+// in the other. Failing qualification is fail-closed for the caller.
 bool QualifyShop(RexFabricCall* call, uint32_t controller, uint32_t expectedShop, Shop& shop) {
-    uint32_t shopId = 0, local = 0, state = 0, manager = 0, component = 0;
-    if (!OrdinarySinglePlayer() || !Read(controller, 0x348, shopId) || shopId != expectedShop ||
-        !Read(controller, 0xa8, shop.buyer) || !Read(kLocalPlayer, 0, local) ||
-        !local || shop.buyer != local) return false;
+    uint32_t shopId = 0, localPlayer = 0, state = 0, manager = 0, component = 0;
+    if (!OrdinarySinglePlayer() || !Read(controller, kControllerShopIdOffset, shopId) || shopId != expectedShop ||
+        !Read(controller, kControllerBuyerOffset, shop.buyer) || !Read(kLocalPlayerPointerAddress, 0, localPlayer) ||
+        !localPlayer || shop.buyer != localPlayer) return false;
 
-    const uint32_t garden = GuestAddress(api->call_guest(call, kTopGarden, nullptr, 0));
-    const uint32_t catalogOffset = 0x4c0c + expectedShop * 0x28;
-    if (!Read(garden, 0x4a00, shop.workspace) ||
-        !Read(shop.workspace, 0x8e4, component) || !component ||
+    const uint32_t garden = GuestAddress(api->call_guest(call, kTopGardenAddress, nullptr, 0));
+    const uint32_t catalogOffset = CatalogOffsetForShop(expectedShop);
+    if (!Read(garden, kGardenWorkspaceOffset, shop.workspace) ||
+        !Read(shop.workspace, kWorkspaceComponentOffset, component) || !component ||
         component > UINT32_MAX - catalogOffset ||
-        !Read(controller, 0x358, shop.catalogAddress) ||
+        !Read(controller, kControllerCatalogAddressOffset, shop.catalogAddress) ||
         shop.catalogAddress != component + catalogOffset ||
-        !Read(local, 0x1e70, state) || !Read(state, 0x2d4, manager)) return false;
+        !Read(localPlayer, kPlayerStateOffset, state) || !Read(state, kPlayerStateManagerOffset, manager)) return false;
 
-    return ReadList(shop.catalogAddress, kHouseRowSize, shop.catalog) &&
-        ReadList(manager + 8, kHouseRowSize, shop.canonical) &&
+    return ReadList(shop.catalogAddress, kShopRowSize, shop.catalog) &&
+        ReadList(manager + kManagerCanonicalListOffset, kShopRowSize, shop.canonical) &&
         Disjoint(shop.catalog, shop.canonical);
 }
+
+#pragma region Reel qualification
+// Resolve the reel list owned by an avatar, having already confirmed that
+// the avatar belongs to the expected shop (see the callers). The checks run
+// in the original order: controller back-link, avatar catalog address,
+// full shop qualification (which fetches the garden), catalog agreement,
+// reel-list bounds, and finally disjointness of the reel from both the
+// catalog and canonical lists. A reel that overlaps either list must not
+// be edited, because a write would hit the game's real stock.
+bool QualifyShopReel(RexFabricCall* call, uint32_t avatar, uint32_t controller,
+                     uint32_t shopId, Shop& shop, List& reel) {
+    uint32_t backLink = 0, avatarCatalog = 0;
+    return Read(controller, kControllerBackLinkOffset, backLink) && backLink == avatar &&
+        Read(avatar, kAvatarCatalogAddressOffset, avatarCatalog) &&
+        QualifyShop(call, controller, shopId, shop) &&
+        avatarCatalog == shop.catalogAddress &&
+        avatar <= UINT32_MAX - kAvatarReelListOffset &&
+        ReadList(avatar + kAvatarReelListOffset, kShopRowSize, reel) &&
+        Disjoint(reel, shop.catalog) && Disjoint(reel, shop.canonical);
+}
+
+// Resolve the reel row the avatar currently has selected, from its
+// major/minor selection fields. The major field indexes groups of four
+// rows, matching the original selection arithmetic.
+bool TryResolveReelSelection(uint32_t avatar, const List& reel,
+                             uint64_t& index, const uint8_t*& rowData) {
+    uint32_t major = 0, minor = 0;
+    if (!Read(avatar, kAvatarSelectionMajorOffset, major) ||
+        !Read(avatar, kAvatarSelectionMinorOffset, minor)) return false;
+    index = static_cast<uint64_t>(major) * kPointerRowSize + minor;
+    if (index >= (reel.end - reel.begin) / kShopRowSize) return false;
+    rowData = reel.rows + static_cast<size_t>(index) * kShopRowSize;
+    return true;
+}
+
+// Mark one reel row Sold Out for an unowned entry. The owned flag is
+// re-read here, matching the original hooks, because ownership can change
+// while a hook runs. Only the derived reel row is written; catalog and
+// canonical records are never touched.
+void MarkReelRowSoldOut(uint32_t reelRow, const uint8_t* rowData, const Entry& entry) {
+    if (!entry.owned.load(std::memory_order_acquire) &&
+        Word(rowData + kRowSoldOutFlagOffset) != 0) {
+        api->write_u32(reelRow + kRowSoldOutFlagOffset, 0);
+        SetDiagnosticFlag(SoldOutApplied);
+    }
+}
+#pragma endregion
 
 // Called AFTER the original reel builder. The shop's ordinary selection path
 // reads row+0x18 and renders native Sold Out when it is zero.
 void OnReelBuilt(RexFabricCall* call, void*) {
     const uint32_t itemClass = static_cast<uint32_t>(api->get_gpr(call, 4));
     bool inspect = false;
-    if (active.load(std::memory_order_acquire))
+    if (HooksActive())
         for (uint32_t i = 0; i < entryCount; ++i)
             inspect |= entries[i].itemClass == itemClass;
     const uint32_t avatar = inspect ? GuestAddress(api->get_gpr(call, 3)) : 0;
     api->call_next(call);
-    if (!avatar || !active.load(std::memory_order_acquire)) return;
+    if (!avatar || !HooksActive()) return;
 
-    uint32_t callback = 0, controller = 0, shopId = 0, backLink = 0, avatarCatalog = 0;
-    if (!Read(avatar, 0x1728, callback) || callback != kWillyCallback ||
-        !Read(avatar, 0x172c, controller) || !Read(controller, 0x348, shopId) ||
-        (shopId != kWilly && shopId != kLottie && shopId != kPaperPets)) return;
+    uint32_t callback = 0, controller = 0, shopId = 0;
+    if (!Read(avatar, kAvatarCallbackOffset, callback) || callback != kWillyCallbackAddress ||
+        !Read(avatar, kAvatarControllerOffset, controller) || !Read(controller, kControllerShopIdOffset, shopId) ||
+        !IsKnownShopId(shopId)) return;
 
     Shop shop;
     List reel;
-    if (!Read(controller, 0x1e4, backLink) || backLink != avatar ||
-        !Read(avatar, 0xecc, avatarCatalog) ||
-        !QualifyShop(call, controller, shopId, shop) ||
-        avatarCatalog != shop.catalogAddress ||
-        avatar > UINT32_MAX - 0xee4 ||
-        !ReadList(avatar + 0xee4, kHouseRowSize, reel) ||
-        !Disjoint(reel, shop.catalog) || !Disjoint(reel, shop.canonical)) {
-        diagnostics.fetch_or(ReelUnqualified, std::memory_order_relaxed);
-        if (shopId == kPaperPets)
+    if (!QualifyShopReel(call, avatar, controller, shopId, shop, reel)) {
+        SetDiagnosticFlag(ReelUnqualified);
+        if (shopId == kPaperPetsShopId)
             WarnPaperPetsOnce(1, "Paper Pets reel qualification failed; access restrictions require a matching local shop.");
         return;
     }
@@ -241,27 +485,22 @@ void OnReelBuilt(RexFabricCall* call, void*) {
         if (!FindRecord(reel, entry, reelRow) ||
             !FindRecord(shop.catalog, entry, catalogRow) ||
             !FindRecord(shop.canonical, entry, canonicalRow)) {
-            diagnostics.fetch_or(ReelUnqualified, std::memory_order_relaxed);
-            if (entry.shop == kPaperPets &&
-                (entry.warnings.fetch_or(2, std::memory_order_relaxed) & 2) == 0)
-                vivaap::Log(REXFABRIC_LOG_WARN, "Accessory reel record qualification failed for tag " + std::to_string(entry.tag));
+            SetDiagnosticFlag(ReelUnqualified);
+            if (entry.shop == kPaperPetsShopId)
+                WarnPaperPetsEntryOnce(entry, 2, "Accessory reel record qualification failed for tag " + std::to_string(entry.tag));
             continue;
         }
         // An item not yet unlocked by vanilla is absent from the reel.
         if (!reelRow) continue;
-        const auto* data = reel.rows + (reelRow - reel.begin);
-        if (!catalogRow || !canonicalRow || Word(data, 0x20) != catalogRow ||
-            !Map(reelRow + 0x18, 4, true)) {
-            diagnostics.fetch_or(ReelUnqualified, std::memory_order_relaxed);
-            if (entry.shop == kPaperPets &&
-                (entry.warnings.fetch_or(2, std::memory_order_relaxed) & 2) == 0)
-                vivaap::Log(REXFABRIC_LOG_WARN, "Accessory reel record qualification failed for tag " + std::to_string(entry.tag));
+        const auto* rowData = reel.rows + (reelRow - reel.begin);
+        if (!catalogRow || !canonicalRow || Word(rowData + kRowCatalogBackLinkOffset) != catalogRow ||
+            !Map(reelRow + kRowSoldOutFlagOffset, kWordSize, true)) {
+            SetDiagnosticFlag(ReelUnqualified);
+            if (entry.shop == kPaperPetsShopId)
+                WarnPaperPetsEntryOnce(entry, 2, "Accessory reel record qualification failed for tag " + std::to_string(entry.tag));
             continue;
         }
-        if (!entry.owned.load(std::memory_order_acquire) && Word(data, 0x18) != 0) {
-            api->write_u32(reelRow + 0x18, 0);
-            diagnostics.fetch_or(SoldOutApplied, std::memory_order_relaxed);
-        }
+        MarkReelRowSoldOut(reelRow, rowData, entry);
     }
 }
 
@@ -270,63 +509,60 @@ void OnReelBuilt(RexFabricCall* call, void*) {
 void OnAccessoryColours(RexFabricCall* call, void*) {
     const uint32_t avatar = GuestAddress(api->get_gpr(call, 3));
     api->call_next(call);
-    if (!active.load(std::memory_order_acquire) || !avatar) return;
+    if (!HooksActive() || !avatar) return;
 
-    uint32_t callback = 0, controller = 0, shopId = 0, backLink = 0, catalog = 0;
-    if (!Read(avatar, 0x1728, callback) || callback != kWillyCallback ||
-        !Read(avatar, 0x172c, controller) || !Read(controller, 0x348, shopId) ||
-        shopId != kPaperPets) return;
+    uint32_t callback = 0, controller = 0, shopId = 0;
+    if (!Read(avatar, kAvatarCallbackOffset, callback) || callback != kWillyCallbackAddress ||
+        !Read(avatar, kAvatarControllerOffset, controller) || !Read(controller, kControllerShopIdOffset, shopId) ||
+        shopId != kPaperPetsShopId) return;
 
     Shop shop;
     List reel;
-    if (!Read(controller, 0x1e4, backLink) || backLink != avatar ||
-        !Read(avatar, 0xecc, catalog) || !QualifyShop(call, controller, kPaperPets, shop) ||
-        catalog != shop.catalogAddress || avatar > UINT32_MAX - 0xee4 ||
-        !ReadList(avatar + 0xee4, kHouseRowSize, reel) ||
-        !Disjoint(reel, shop.catalog) || !Disjoint(reel, shop.canonical)) {
-        diagnostics.fetch_or(ReelUnqualified, std::memory_order_relaxed);
+    if (!QualifyShopReel(call, avatar, controller, kPaperPetsShopId, shop, reel)) {
+        SetDiagnosticFlag(ReelUnqualified);
         WarnPaperPetsOnce(2, "Paper Pets colour reel qualification failed.");
         return;
     }
 
     for (uint32_t i = 0; i < entryCount; ++i) {
         auto& entry = entries[i];
-        if (entry.shop != kPaperPets || entry.owned.load(std::memory_order_acquire)) continue;
+        if (entry.shop != kPaperPetsShopId || entry.owned.load(std::memory_order_acquire)) continue;
         uint32_t catalogRow = 0, canonicalRow = 0;
-        bool found = false, valid = true;
-        for (uint32_t row = reel.begin; row < reel.end; row += kHouseRowSize) {
-            const auto* data = reel.rows + (row - reel.begin);
-            if (Word(data) != entry.tag) continue;
+        // Every colour copy of this accessory must look like the registered
+        // entry and point at a writable Sold Out flag, before any write.
+        bool found = false, allRowsValid = true;
+        for (uint32_t row = reel.begin; row < reel.end; row += kShopRowSize) {
+            const auto* rowData = reel.rows + (row - reel.begin);
+            if (Word(rowData + kRowTagOffset) != entry.tag) continue;
             found = true;
-            if (Word(data, 4) != entry.itemClass || Word(data, 8) != 0 ||
-                Word(data, 0x10) != entry.ordinal || !Map(row + 0x18, 4, true))
-                valid = false;
+            if (Word(rowData + kRowItemClassOffset) != entry.itemClass ||
+                Word(rowData + kRowField8Offset) != 0 ||
+                Word(rowData + kRowOrdinalOffset) != entry.ordinal ||
+                !Map(row + kRowSoldOutFlagOffset, kWordSize, true))
+                allRowsValid = false;
         }
         if (!found) continue;
-        if (!valid || !FindRecord(shop.catalog, entry, catalogRow) || !catalogRow ||
-            !FindRecord(shop.canonical, entry, canonicalRow) || !canonicalRow) {
-            diagnostics.fetch_or(ReelUnqualified, std::memory_order_relaxed);
-            if ((entry.warnings.fetch_or(4, std::memory_order_relaxed) & 4) == 0)
-                vivaap::Log(REXFABRIC_LOG_WARN, "Accessory colour record qualification failed for tag " + std::to_string(entry.tag));
+        if (!allRowsValid || !TryFindRecord(shop.catalog, entry, catalogRow) ||
+            !TryFindRecord(shop.canonical, entry, canonicalRow)) {
+            SetDiagnosticFlag(ReelUnqualified);
+            WarnPaperPetsEntryOnce(entry, 4, "Accessory colour record qualification failed for tag " + std::to_string(entry.tag));
             continue;
         }
-        for (uint32_t row = reel.begin; row < reel.end; row += kHouseRowSize) {
-            const auto* data = reel.rows + (row - reel.begin);
-            if (Word(data) == entry.tag && Word(data, 0x20) != catalogRow) valid = false;
+        for (uint32_t row = reel.begin; row < reel.end; row += kShopRowSize) {
+            const auto* rowData = reel.rows + (row - reel.begin);
+            if (Word(rowData + kRowTagOffset) == entry.tag &&
+                Word(rowData + kRowCatalogBackLinkOffset) != catalogRow)
+                allRowsValid = false;
         }
-        if (!valid) {
-            diagnostics.fetch_or(ReelUnqualified, std::memory_order_relaxed);
-            if ((entry.warnings.fetch_or(4, std::memory_order_relaxed) & 4) == 0)
-                vivaap::Log(REXFABRIC_LOG_WARN, "Accessory colour record qualification failed for tag " + std::to_string(entry.tag));
+        if (!allRowsValid) {
+            SetDiagnosticFlag(ReelUnqualified);
+            WarnPaperPetsEntryOnce(entry, 4, "Accessory colour record qualification failed for tag " + std::to_string(entry.tag));
             continue;
         }
-        for (uint32_t row = reel.begin; row < reel.end; row += kHouseRowSize) {
-            const auto* data = reel.rows + (row - reel.begin);
-            if (Word(data) == entry.tag && Word(data, 0x18) != 0 &&
-                !entry.owned.load(std::memory_order_acquire)) {
-                api->write_u32(row + 0x18, 0);
-                diagnostics.fetch_or(SoldOutApplied, std::memory_order_relaxed);
-            }
+        for (uint32_t row = reel.begin; row < reel.end; row += kShopRowSize) {
+            const auto* rowData = reel.rows + (row - reel.begin);
+            if (Word(rowData + kRowTagOffset) == entry.tag)
+                MarkReelRowSoldOut(row, rowData, entry);
         }
     }
 }
@@ -335,102 +571,108 @@ void OnAccessoryColours(RexFabricCall* call, void*) {
 // variants. Verify the selected address, rather than requiring a unique tag.
 bool QualifyAccessoryAction(RexFabricCall* call, uint32_t controller,
                             uint32_t selected, const Entry& entry) {
-    uint32_t avatar = 0, callback = 0, owner = 0, catalog = 0, mode = 0;
-    uint32_t major = 0, minor = 0, catalogRow = 0, canonicalRow = 0;
+    uint32_t avatar = 0, callback = 0, owner = 0, mode = 0;
+    uint32_t catalogRow = 0, canonicalRow = 0;
     Shop shop;
     List reel;
-    if (!Read(controller, 0x1e4, avatar) || !avatar ||
-        !Read(avatar, 0x1728, callback) || callback != kWillyCallback ||
-        !Read(avatar, 0x172c, owner) || owner != controller ||
-        !Read(avatar, 0xec4, mode) || mode != 2 ||
-        !Read(avatar, 0xecc, catalog) || !QualifyShop(call, controller, kPaperPets, shop) ||
-        catalog != shop.catalogAddress || avatar > UINT32_MAX - 0xee4 ||
-        !ReadList(avatar + 0xee4, kHouseRowSize, reel) ||
-        !Disjoint(reel, shop.catalog) || !Disjoint(reel, shop.canonical) ||
-        !Read(avatar, 0xf18, major) || !Read(avatar, 0xf1c, minor)) return false;
+    if (!Read(controller, kControllerBackLinkOffset, avatar) || !avatar ||
+        !Read(avatar, kAvatarCallbackOffset, callback) || callback != kWillyCallbackAddress ||
+        !Read(avatar, kAvatarControllerOffset, owner) || owner != controller ||
+        !Read(avatar, kAvatarModeOffset, mode) || mode != kAvatarReelMode ||
+        !QualifyShopReel(call, avatar, controller, kPaperPetsShopId, shop, reel)) return false;
 
-    const uint64_t index = static_cast<uint64_t>(major) * 4 + minor;
-    if (index >= (reel.end - reel.begin) / kHouseRowSize ||
-        selected != reel.begin + index * kHouseRowSize) return false;
-    const auto* row = reel.rows + static_cast<size_t>(index) * kHouseRowSize;
-    return Word(row) == entry.tag && Word(row, 4) == kAccessoryClass &&
-        Word(row, 8) == 0 && Word(row, 0x10) == entry.ordinal &&
-        FindRecord(shop.catalog, entry, catalogRow) && catalogRow &&
-        FindRecord(shop.canonical, entry, canonicalRow) && canonicalRow &&
-        Word(row, 0x20) == catalogRow;
+    uint64_t index = 0;
+    const uint8_t* rowData = nullptr;
+    if (!TryResolveReelSelection(avatar, reel, index, rowData) ||
+        selected != reel.begin + index * kShopRowSize) return false;
+    return Word(rowData + kRowTagOffset) == entry.tag &&
+        Word(rowData + kRowItemClassOffset) == kAccessoryItemClass &&
+        Word(rowData + kRowField8Offset) == 0 &&
+        Word(rowData + kRowOrdinalOffset) == entry.ordinal &&
+        TryFindRecord(shop.catalog, entry, catalogRow) &&
+        TryFindRecord(shop.canonical, entry, canonicalRow) &&
+        Word(rowData + kRowCatalogBackLinkOffset) == catalogRow;
 }
 
 void OnShopAction(RexFabricCall* call, void*) {
     const uint32_t action = static_cast<uint32_t>(api->get_gpr(call, 4));
-    if (!active.load(std::memory_order_acquire) || (action != 0x2e && action != 0x30)) {
+    if (!HooksActive() || (action != kShopActionCodeFirst && action != kShopActionCodeSecond)) {
         api->call_next(call);
         return;
     }
     const uint32_t controller = GuestAddress(api->get_gpr(call, 3));
     const uint32_t selected = GuestAddress(api->get_gpr(call, 5));
     uint32_t shopId = 0, tag = 0;
-    if (!Read(controller, 0x348, shopId) || shopId != kPaperPets) {
+    if (!Read(controller, kControllerShopIdOffset, shopId) || shopId != kPaperPetsShopId) {
         api->call_next(call);
         return;
     }
     if (!Read(selected, 0, tag)) {
         // An unreadable transaction row cannot safely be passed to the game.
-        diagnostics.fetch_or(PlacementUnqualified, std::memory_order_relaxed);
+        SetDiagnosticFlag(PlacementUnqualified);
         WarnPaperPetsOnce(16, "Paper Pets acquisition denied: the selected row could not be read.");
         api->set_gpr(call, 3, 0);
         return;
     }
     Entry* entry = FindEntry(tag);
-    if (!entry || entry->shop != kPaperPets || entry->owned.load(std::memory_order_acquire)) {
+    if (!entry || entry->shop != kPaperPetsShopId || entry->owned.load(std::memory_order_acquire)) {
         api->call_next(call);
         return;
     }
 
     if (!QualifyAccessoryAction(call, controller, selected, *entry)) {
-        diagnostics.fetch_or(PlacementUnqualified, std::memory_order_relaxed);
-        if ((entry->warnings.fetch_or(1, std::memory_order_relaxed) & 1) == 0)
-            vivaap::Log(REXFABRIC_LOG_WARN, "Accessory transaction qualification failed for tag " + std::to_string(tag));
+        SetDiagnosticFlag(PlacementUnqualified);
+        WarnPaperPetsEntryOnce(*entry, 1, "Accessory transaction qualification failed for tag " + std::to_string(tag));
     }
     // Fail closed for a known unreceived accessory even if provenance could not
     // be fully verified. Confirmation cleanup is performed by the caller.
     if (!entry->owned.load(std::memory_order_acquire)) {
         api->set_gpr(call, 3, 0);
-        diagnostics.fetch_or(PlacementDenied, std::memory_order_relaxed);
+        SetDiagnosticFlag(PlacementDenied);
         return;
     }
     api->call_next(call);
 }
 
+// Decide whether a placement preview must be denied. Denial requires the
+// whole chain to line up: preview tag/class, placement-preview mode, the
+// same tag in the cursor, a qualified shop whose buyer is the cursor's
+// buyer, and the cursor being the shop workspace's local cursor and
+// pointing back at this control. Any break in the chain means the preview
+// is not provably an AP-controlled purchase, so it is left to the game.
 bool ShouldDenyPlacement(RexFabricCall* call) {
     const uint32_t preview = GuestAddress(api->get_gpr(call, 4));
     uint32_t tag = 0, itemClass = 0;
-    if (!Read(preview, 0x84, tag) || !Read(preview, 0x88, itemClass)) return false;
+    if (!Read(preview, kPlacementPreviewTagOffset, tag) ||
+        !Read(preview, kPlacementPreviewItemClassOffset, itemClass)) return false;
     Entry* entry = FindEntry(tag);
     if (!entry || entry->itemClass != itemClass ||
         entry->owned.load(std::memory_order_acquire)) return false;
 
-    const uint32_t control = GuestAddress(api->get_gpr(call, 3));
+    const uint32_t placementControl = GuestAddress(api->get_gpr(call, 3));
     uint32_t mode = 0, tagInCursor = 0, buyer = 0, controller = 0;
     uint32_t cursor = 0, localCursor = 0, cursorControl = 0;
     uint32_t catalogRow = 0, canonicalRow = 0;
     Shop shop;
-    const bool qualified = Read(control, 0, mode) && mode == 9 &&
-        Read(control, 0x354, tagInCursor) && tagInCursor == tag &&
-        Read(control, 0x130, buyer) && Read(control, 0x134, controller) &&
+    const bool qualified = Read(placementControl, kPlacementControlModeOffset, mode) && mode == kPlacementPreviewMode &&
+        Read(placementControl, kPlacementControlTagOffset, tagInCursor) && tagInCursor == tag &&
+        Read(placementControl, kPlacementControlBuyerOffset, buyer) &&
+        Read(placementControl, kPlacementControlControllerOffset, controller) &&
         QualifyShop(call, controller, entry->shop, shop) && buyer == shop.buyer &&
-        Read(control, 8, cursor) && Read(shop.workspace, 0x8fc, localCursor) &&
-        cursor == localCursor && Read(cursor, 0xe0, cursorControl) &&
-        cursorControl == control && FindRecord(shop.catalog, *entry, catalogRow) &&
-        catalogRow && FindRecord(shop.canonical, *entry, canonicalRow) && canonicalRow;
-    if (!qualified) diagnostics.fetch_or(PlacementUnqualified, std::memory_order_relaxed);
+        Read(placementControl, kPlacementControlCursorOffset, cursor) &&
+        Read(shop.workspace, kWorkspaceLocalCursorOffset, localCursor) &&
+        cursor == localCursor && Read(cursor, kPlacementCursorControlOffset, cursorControl) &&
+        cursorControl == placementControl && TryFindRecord(shop.catalog, *entry, catalogRow) &&
+        TryFindRecord(shop.canonical, *entry, canonicalRow);
+    if (!qualified) SetDiagnosticFlag(PlacementUnqualified);
     return qualified;
 }
 
 void OnPlacement(RexFabricCall* call, void*) {
-    if (active.load(std::memory_order_acquire) && ShouldDenyPlacement(call)) {
+    if (HooksActive() && ShouldDenyPlacement(call)) {
         // Validator returns false before clone, coin debit, or house construction.
         api->set_gpr(call, 3, 0);
-        diagnostics.fetch_or(PlacementDenied, std::memory_order_relaxed);
+        SetDiagnosticFlag(PlacementDenied);
         return;
     }
     api->call_next(call);
@@ -441,34 +683,27 @@ void OnPlacement(RexFabricCall* call, void*) {
 // are eligible; class/category navigation and every unregistered row pass on.
 void OnSelectItem(RexFabricCall* call, void*) {
     const uint32_t avatar = GuestAddress(api->get_gpr(call, 3));
-    uint32_t mode = 0, callback = 0, controller = 0, backLink = 0, catalog = 0;
-    uint32_t major = 0, minor = 0;
+    uint32_t mode = 0, callback = 0, controller = 0;
     Shop shop;
     List reel;
-    if (active.load(std::memory_order_acquire) &&
-        Read(avatar, 0xec4, mode) && mode == 2 &&
-        Read(avatar, 0x1728, callback) && callback == kWillyCallback &&
-        Read(avatar, 0x172c, controller) &&
-        Read(controller, 0x1e4, backLink) && backLink == avatar &&
-        Read(avatar, 0xecc, catalog) &&
-        QualifyShop(call, controller, kLottie, shop) && catalog == shop.catalogAddress &&
-        avatar <= UINT32_MAX - 0xee4 && ReadList(avatar + 0xee4, kHouseRowSize, reel) &&
-        Disjoint(reel, shop.catalog) && Disjoint(reel, shop.canonical) &&
-        Read(avatar, 0xf18, major) && Read(avatar, 0xf1c, minor)) {
-        const uint64_t index = static_cast<uint64_t>(major) * 4 + minor;
-        const uint64_t count = (reel.end - reel.begin) / kHouseRowSize;
-        if (index < count) {
-            const auto* row = reel.rows + static_cast<size_t>(index) * kHouseRowSize;
-            Entry* entry = FindEntry(Word(row));
+    if (HooksActive() &&
+        Read(avatar, kAvatarModeOffset, mode) && mode == kAvatarReelMode &&
+        Read(avatar, kAvatarCallbackOffset, callback) && callback == kWillyCallbackAddress &&
+        Read(avatar, kAvatarControllerOffset, controller) &&
+        QualifyShopReel(call, avatar, controller, kLottieShopId, shop, reel)) {
+        uint64_t index = 0;
+        const uint8_t* rowData = nullptr;
+        if (TryResolveReelSelection(avatar, reel, index, rowData)) {
+            Entry* entry = FindEntry(Word(rowData + kRowTagOffset));
             uint32_t reelRow = 0, catalogRow = 0, canonicalRow = 0;
-            if (entry && entry->shop == kLottie &&
+            if (entry && entry->shop == kLottieShopId &&
                 !entry->owned.load(std::memory_order_acquire) &&
-                FindRecord(reel, *entry, reelRow) && reelRow == reel.begin + index * kHouseRowSize &&
-                FindRecord(shop.catalog, *entry, catalogRow) && catalogRow &&
-                FindRecord(shop.canonical, *entry, canonicalRow) && canonicalRow &&
-                Word(row, 0x20) == catalogRow &&
+                FindRecord(reel, *entry, reelRow) && reelRow == reel.begin + index * kShopRowSize &&
+                TryFindRecord(shop.catalog, *entry, catalogRow) &&
+                TryFindRecord(shop.canonical, *entry, canonicalRow) &&
+                Word(rowData + kRowCatalogBackLinkOffset) == catalogRow &&
                 !entry->owned.load(std::memory_order_acquire)) {
-                diagnostics.fetch_or(PlacementDenied, std::memory_order_relaxed);
+                SetDiagnosticFlag(PlacementDenied);
                 return;
             }
         }
@@ -476,26 +711,65 @@ void OnSelectItem(RexFabricCall* call, void*) {
     api->call_next(call);
 }
 
+#pragma region Pending queues
 // Batched maps below are used immediately and never held across a guest call or write.
 // Null means the combined range is not mappable; callers then use the original per-field Reads.
 const uint8_t* MapPendingRow(uint32_t row) {
-    return row >= 0x10000 && row <= UINT32_MAX - 0x30 ? Map(row + 4, 0x2c) : nullptr;
+    return row >= kMinimumGuestAddress && row <= UINT32_MAX - (kPendingRowFirstFieldOffset + kPendingRowMappedSize)
+        ? Map(row + kPendingRowFirstFieldOffset, kPendingRowMappedSize) : nullptr;
 }
-uint32_t RowWord(const uint8_t* mapped, uint32_t rowOffset) { return Word(mapped, rowOffset - 4); }
+uint32_t RowWord(const uint8_t* mapped, uint32_t rowOffset) { return Word(mapped, rowOffset - kPendingRowFirstFieldOffset); }
+
+// Read one pending row's tag, ordinal, queue-specific trigger and live mask.
+// The mapped fast path is used only when the trigger offset lies inside the
+// mapped block (offset 0x30 would fall outside it); otherwise the original
+// per-field reads are used, reading exactly the same four fields.
+bool ReadPendingRowTriggerFields(uint32_t row, uint32_t triggerOffset, uint32_t& tag,
+                                 uint32_t& ordinal, uint32_t& trigger, uint32_t& liveMask) {
+    if (const auto* mapped = triggerOffset <= kPendingRowLiveMaskOffset ? MapPendingRow(row) : nullptr) {
+        tag = RowWord(mapped, kPendingRowTagOffset);
+        ordinal = RowWord(mapped, kPendingRowOrdinalOffset);
+        trigger = RowWord(mapped, triggerOffset);
+        liveMask = RowWord(mapped, kPendingRowLiveMaskOffset);
+        return true;
+    }
+    return Read(row, kPendingRowTagOffset, tag) && Read(row, kPendingRowOrdinalOffset, ordinal) &&
+        Read(row, triggerOffset, trigger) && Read(row, kPendingRowLiveMaskOffset, liveMask);
+}
+
+// Read one pending row's seed fields: ordinal, level, acquisition trigger
+// and live mask. Seeds need level and acquisition separately, unlike the
+// single queue trigger used by the other entry types.
+bool ReadPendingRowSeedFields(uint32_t row, uint32_t& ordinal, uint32_t& level,
+                              uint32_t& acquisition, uint32_t& liveMask) {
+    if (const auto* mapped = MapPendingRow(row)) {
+        ordinal = RowWord(mapped, kPendingRowOrdinalOffset);
+        level = RowWord(mapped, kPendingRowLevelOffset);
+        acquisition = RowWord(mapped, kPendingRowAcquisitionOffset);
+        liveMask = RowWord(mapped, kPendingRowLiveMaskOffset);
+        return true;
+    }
+    return Read(row, kPendingRowOrdinalOffset, ordinal) && Read(row, kPendingRowLevelOffset, level) &&
+        Read(row, kPendingRowAcquisitionOffset, acquisition) && Read(row, kPendingRowLiveMaskOffset, liveMask);
+}
 
 // Queue type at +0 and list header at +4 from one map.
 bool ReadQueueList(uint32_t queue, uint32_t expectedType, List& list) {
-    if (const auto* data = queue >= 0x10000 && queue <= UINT32_MAX - 0x18 ? Map(queue, 0x18) : nullptr)
-        return Word(data) == expectedType && ListFromHeader(data + 4, kPointerRowSize, list);
+    if (const auto* data = queue >= kMinimumGuestAddress && queue <= UINT32_MAX - kQueueHeaderSize
+            ? Map(queue, kQueueHeaderSize) : nullptr)
+        return Word(data + kQueueTypeOffset) == expectedType &&
+            ListFromHeader(data + kQueueListHeaderOffset, kPointerRowSize, list);
     uint32_t type = 0;
-    return Read(queue, 0, type) && type == expectedType && ReadList(queue + 4, kPointerRowSize, list);
+    return Read(queue, kQueueTypeOffset, type) && type == expectedType &&
+        ReadList(queue + kQueueListHeaderOffset, kPointerRowSize, list);
 }
 
 // Scan-local tag resolution. Everything below lives only until SeedQueuesMatch returns; no guest
 // call, write or publication happens in between, and nothing is kept for a later scan.
-constexpr uint32_t kClusterGap = 0x4000, kClusterSpan = 0x40000;
-
-bool ClusterEligible(uint32_t row) { return row >= 0x10000 && !(row & 3) && row <= UINT32_MAX - 0x30; }
+bool ClusterEligible(uint32_t row) {
+    return row >= kMinimumGuestAddress && !(row & (kWordSize - 1)) &&
+        row <= UINT32_MAX - (kPendingRowFirstFieldOffset + kPendingRowMappedSize);
+}
 
 // Tags (row+4) for rows[lo, hi), sorted and unique. One validated Map covers the whole range when it
 // can; otherwise the range is halved, down to the original single-row Read.
@@ -518,8 +792,8 @@ bool ResolveAllTags(const std::vector<uint32_t>& rows, std::vector<uint32_t>& ta
     for (size_t i = 0; i < n;) {
         size_t j = i + 1;
         if (ClusterEligible(rows[i]))
-            while (j < n && ClusterEligible(rows[j]) && rows[j] - rows[j - 1] <= kClusterGap &&
-                   rows[j] - rows[i] <= kClusterSpan) ++j;
+            while (j < n && ClusterEligible(rows[j]) && rows[j] - rows[j - 1] <= kSeedClusterGap &&
+                   rows[j] - rows[i] <= kSeedClusterSpan) ++j;
         if (!ResolveTags(rows, i, j, tags)) return false;
         i = j;
     }
@@ -531,23 +805,25 @@ bool ResolveAllTags(const std::vector<uint32_t>& rows, std::vector<uint32_t>& ta
 // can reach the destructive publisher. Mask 0 is also used after publication.
 bool SeedQueuesMatch(uint32_t manager, const Entry& entry, uint32_t mask, uint32_t& metadata) {
     uint32_t queues = 0;
-    if (!Read(manager, 0x1c, queues)) return false;
-    uint32_t table[8]{};
+    if (!Read(manager, kManagerQueueTableOffset, queues)) return false;
+    uint32_t table[kPendingQueueCount]{};
     bool haveTable = false;
-    if (const auto* mapped = queues >= 0x10000 && queues <= UINT32_MAX - 0x20 ? Map(queues, 0x20) : nullptr) {
-        for (uint32_t i = 0; i < 8; ++i) table[i] = Word(mapped, i * 4);
+    if (const auto* mapped = queues >= kMinimumGuestAddress &&
+            queues <= UINT32_MAX - kPendingQueueCount * kWordSize
+            ? Map(queues, kPendingQueueCount * kWordSize) : nullptr) {
+        for (uint32_t i = 0; i < kPendingQueueCount; ++i) table[i] = Word(mapped, i * kWordSize);
         haveTable = true;
     }
-    // Phase 1: validate every queue header and copy its row pointers (bounded by kMaxRows each).
+    // Phase 1: validate every queue header and copy its row pointers (bounded by kMaximumListRows each).
     std::vector<uint32_t> occurrences;
-    size_t queueEnd[8]{};
-    for (uint32_t q = 1; q <= 8; ++q) {
+    size_t queueEnd[kPendingQueueCount]{};
+    for (uint32_t q = 1; q <= kPendingQueueCount; ++q) {
         uint32_t queue = 0;
         List pending;
         if (haveTable) queue = table[q - 1];
-        else if (!Read(queues, (q - 1) * 4, queue)) return false;
+        else if (!Read(queues, (q - 1) * kWordSize, queue)) return false;
         if (!ReadQueueList(queue, q, pending)) return false;
-        for (uint32_t p = pending.begin; p < pending.end; p += 4)
+        for (uint32_t p = pending.begin; p < pending.end; p += kWordSize)
             occurrences.push_back(Word(pending.rows + (p - pending.begin)));
         queueEnd[q - 1] = occurrences.size();
     }
@@ -561,23 +837,17 @@ bool SeedQueuesMatch(uint32_t manager, const Entry& entry, uint32_t mask, uint32
 
     // Phase 3: the original per-queue evaluation, unchanged.
     size_t index = 0;
-    for (uint32_t q = 1; q <= 8; ++q) {
+    for (uint32_t q = 1; q <= kPendingQueueCount; ++q) {
         uint32_t matches = 0;
         for (; index < queueEnd[q - 1]; ++index) {
             const uint32_t row = occurrences[index];
             const uint32_t tag = tags[std::lower_bound(rows.begin(), rows.end(), row) - rows.begin()];
             if (tag != entry.tag) continue;
             uint32_t ordinal = 0, level = 0, acquisition = 0, liveMask = 0;
+            // The duplicate / differing-metadata rejection happens before
+            // the row's fields are read, exactly as before.
             if (++matches > 1 || (metadata && metadata != row)) return false;
-            if (const auto* mapped = MapPendingRow(row)) {
-                ordinal = RowWord(mapped, 0x28);
-                level = RowWord(mapped, 8);
-                acquisition = RowWord(mapped, 0xc);
-                liveMask = RowWord(mapped, 0x2c);
-            } else if (!Read(row, 0x28, ordinal) || !Read(row, 8, level) ||
-                       !Read(row, 0xc, acquisition) || !Read(row, 0x2c, liveMask)) {
-                return false;
-            }
+            if (!ReadPendingRowSeedFields(row, ordinal, level, acquisition, liveMask)) return false;
             if (ordinal != entry.ordinal || level != entry.trigger ||
                 acquisition != entry.acquisitionTrigger || liveMask != mask) return false;
             metadata = row;
@@ -591,25 +861,19 @@ bool SeedQueuesMatch(uint32_t manager, const Entry& entry, uint32_t mask, uint32
 // Keep this contract unchanged for houses, ordinary Lottie items and accessories.
 bool FindPendingRow(uint32_t manager, const Entry& entry, uint32_t& mask) {
     uint32_t queues = 0, queue = 0;
-    if (!Read(manager, 0x1c, queues) ||
-        !Read(queues, (entry.queue - 1) * 4, queue))
+    if (!Read(manager, kManagerQueueTableOffset, queues) ||
+        !Read(queues, (entry.queue - 1) * kWordSize, queue))
         return false;
     List pending;
     if (!ReadQueueList(queue, entry.queue, pending)) return false;
     bool found = false;
-    const uint32_t triggerOffset = 4 + entry.queue * 4;
-    for (uint32_t p = pending.begin; p < pending.end; p += 4) {
+    // The trigger lives at a queue-dependent offset: queue 1 at +8, queue 5 at +0x18.
+    const uint32_t triggerOffset = kPendingRowFirstFieldOffset + entry.queue * kWordSize;
+    for (uint32_t p = pending.begin; p < pending.end; p += kWordSize) {
         const uint32_t row = Word(pending.rows + (p - pending.begin));
         uint32_t tag = 0, ordinal = 0, trigger = 0, currentMask = 0;
-        if (const auto* mapped = triggerOffset <= 0x2c ? MapPendingRow(row) : nullptr) {
-            tag = RowWord(mapped, 4);
-            ordinal = RowWord(mapped, 0x28);
-            trigger = RowWord(mapped, triggerOffset);
-            currentMask = RowWord(mapped, 0x2c);
-        } else if (!Read(row, 4, tag) || !Read(row, 0x28, ordinal) ||
-                   !Read(row, triggerOffset, trigger) || !Read(row, 0x2c, currentMask)) {
+        if (!ReadPendingRowTriggerFields(row, triggerOffset, tag, ordinal, trigger, currentMask))
             return false;
-        }
         if (tag != entry.tag) continue;
         if (found || ordinal != entry.ordinal || trigger != entry.trigger ||
             currentMask != (1u << entry.queue)) return false;
@@ -619,31 +883,55 @@ bool FindPendingRow(uint32_t manager, const Entry& entry, uint32_t& mask) {
     return found;
 }
 
+// Publish one owned entry through the native publisher and confirm the
+// result. The entry is marked attempted BEFORE the publisher runs, so a
+// publisher that fails part-way through is never blindly retried for this
+// manager. Seeds need extra confirmation: the shared metadata row must
+// have drained to mask 0, the queues must match mask 0, and a canonical
+// record must exist. seedMetadata is only meaningful for seeds.
+bool PublishEntry(RexFabricCall* call, uint32_t manager, Entry& entry,
+                  uint32_t liveMask, uint32_t seedMetadata) {
+    entry.attemptedManager.store(manager, std::memory_order_release);
+    const uint64_t grantArgs[4] = {manager, entry.tag, liveMask, entry.ordinal};
+    api->call_guest(call, kPublisherAddress, grantArgs, 4);
+    const uint64_t membershipArgs[2] = {manager, entry.tag};
+    bool confirmed = api->call_guest(call, kHasMembershipAddress, membershipArgs, 2) != 0;
+    if (entry.itemClass == kSeedItemClass && confirmed) {
+        uint32_t remainingMask = 0, canonicalRow = 0;
+        List canonical;
+        confirmed = Read(seedMetadata, kPendingRowLiveMaskOffset, remainingMask) && remainingMask == 0 &&
+            SeedQueuesMatch(manager, entry, 0, seedMetadata) &&
+            ReadList(manager + kManagerCanonicalListOffset, kShopRowSize, canonical) &&
+            TryFindRecord(canonical, entry, canonicalRow);
+    }
+    return confirmed;
+}
+
 // Called BEFORE vanilla shop refresh so newly published items can appear in
 // its normal derived catalog. The only guest-thread mutation is call_guest.
 void OnShopRefresh(RexFabricCall* call, void*) {
-    if (active.load(std::memory_order_acquire) &&
+    if (HooksActive() &&
         earlyGrantsEnabled.load(std::memory_order_acquire) && !granting &&
-        (api->get_gpr(call, 4) == kWilly || api->get_gpr(call, 4) == kLottie ||
-         api->get_gpr(call, 4) == kPaperPets)) {
+        IsKnownShopId(static_cast<uint32_t>(api->get_gpr(call, 4)))) {
         const uint32_t refreshShop = static_cast<uint32_t>(api->get_gpr(call, 4));
-        uint32_t manager = 0, local = 0;
-        bool refreshQualified = false;
-        for (uint32_t i = 0; i < entryCount; ++i)
-            refreshQualified |= entries[i].shop == refreshShop;
-        if (refreshQualified && (refreshShop == kLottie || refreshShop == kPaperPets)) {
+        uint32_t manager = 0, localPlayer = 0;
+        bool refreshQualified = HasEntryForShop(refreshShop);
+        if (refreshQualified && (refreshShop == kLottieShopId || refreshShop == kPaperPetsShopId)) {
+            // Lottie and Paper Pets refreshes must carry this shop's own
+            // catalog block as their parameter; Willy refreshes carry a
+            // different parameter and are qualified by the manager alone.
             const uint32_t params = GuestAddress(api->get_gpr(call, 3));
-            const uint32_t garden = GuestAddress(api->call_guest(call, kTopGarden, nullptr, 0));
+            const uint32_t garden = GuestAddress(api->call_guest(call, kTopGardenAddress, nullptr, 0));
             uint32_t workspace = 0, component = 0;
-            const uint32_t offset = 0x4c0c + refreshShop * 0x28;
-            refreshQualified = Read(garden, 0x4a00, workspace) &&
-                Read(workspace, 0x8e4, component) && component >= 0x10000 &&
-                component <= UINT32_MAX - offset && params == component + offset;
+            const uint32_t catalogOffset = CatalogOffsetForShop(refreshShop);
+            refreshQualified = Read(garden, kGardenWorkspaceOffset, workspace) &&
+                Read(workspace, kWorkspaceComponentOffset, component) && component >= kMinimumGuestAddress &&
+                component <= UINT32_MAX - catalogOffset && params == component + catalogOffset;
         }
-        if (refreshQualified && ReadPlayerManager(manager, local)) {
-            if (refreshShop == kPaperPets &&
-                GuestAddress(api->call_guest(call, kHostPlayer, nullptr, 0)) != local) {
-                diagnostics.fetch_or(GrantDeferred, std::memory_order_relaxed);
+        if (refreshQualified && ReadPlayerManager(manager, localPlayer)) {
+            if (refreshShop == kPaperPetsShopId &&
+                GuestAddress(api->call_guest(call, kHostPlayerAddress, nullptr, 0)) != localPlayer) {
+                SetDiagnosticFlag(GrantDeferred);
                 WarnPaperPetsOnce(4, "Paper Pets publication deferred: the local and host player do not match.");
                 api->call_next(call);
                 return;
@@ -657,51 +945,39 @@ void OnShopRefresh(RexFabricCall* call, void*) {
                     continue;
 
                 const uint64_t membershipArgs[2] = {manager, entry.tag};
-                if (api->call_guest(call, kHasMembership, membershipArgs, 2) != 0)
+                if (api->call_guest(call, kHasMembershipAddress, membershipArgs, 2) != 0)
                     continue;
 
                 uint32_t liveMask = 0, seedMetadata = 0;
-                const bool seed = entry.itemClass == kSeedClass;
-                if (seed) liveMask = entry.expectedPendingMask;
+                const bool isSeed = entry.itemClass == kSeedItemClass;
+                if (isSeed) liveMask = entry.expectedPendingMask;
                 // Default seeds should already be canonical. Without membership
                 // and valid pending alternatives, defer rather than fabricate a row.
-                const bool pendingValid = seed
-                    ? liveMask == 0x6 && SeedQueuesMatch(manager, entry, liveMask, seedMetadata)
+                const bool pendingValid = isSeed
+                    ? liveMask == kPendingSeedExpectedMask && SeedQueuesMatch(manager, entry, liveMask, seedMetadata)
                     : FindPendingRow(manager, entry, liveMask);
                 if (!pendingValid) {
-                    diagnostics.fetch_or(GrantDeferred, std::memory_order_relaxed);
-                    if (entry.shop == kPaperPets &&
+                    SetDiagnosticFlag(GrantDeferred);
+                    if (entry.shop == kPaperPetsShopId &&
                         entry.deferredManager.exchange(manager, std::memory_order_relaxed) != manager)
                         vivaap::Log(REXFABRIC_LOG_WARN, "Accessory publication deferred for tag " + std::to_string(entry.tag) + ": pending row did not match.");
                     continue;
                 }
 
-                // Mark BEFORE mutating: a failed publisher must not be blindly retried.
-                entry.attemptedManager.store(manager, std::memory_order_release);
-                const uint64_t grantArgs[4] = {manager, entry.tag, liveMask, entry.ordinal};
-                api->call_guest(call, kPublisher, grantArgs, 4);
-                bool confirmed = api->call_guest(call, kHasMembership, membershipArgs, 2) != 0;
-                if (seed && confirmed) {
-                    uint32_t remaining = 0, canonicalRow = 0;
-                    List canonical;
-                    confirmed = Read(seedMetadata, 0x2c, remaining) && remaining == 0 &&
-                        SeedQueuesMatch(manager, entry, 0, seedMetadata) &&
-                        ReadList(manager + 8, kHouseRowSize, canonical) &&
-                        FindRecord(canonical, entry, canonicalRow) && canonicalRow;
-                }
+                const bool confirmed = PublishEntry(call, manager, entry, liveMask, seedMetadata);
                 if (confirmed) {
-                    diagnostics.fetch_or(GrantConfirmed, std::memory_order_relaxed);
-                    if (entry.shop == kPaperPets)
+                    SetDiagnosticFlag(GrantConfirmed);
+                    if (entry.shop == kPaperPetsShopId)
                         vivaap::Log(REXFABRIC_LOG_INFO, "Native accessory unlock published for tag " + std::to_string(entry.tag));
                 } else {
-                    diagnostics.fetch_or(GrantAttemptFailed, std::memory_order_relaxed);
-                    if (entry.shop == kPaperPets)
+                    SetDiagnosticFlag(GrantAttemptFailed);
+                    if (entry.shop == kPaperPetsShopId)
                         vivaap::Log(REXFABRIC_LOG_ERROR, "Native accessory publication failed for tag " + std::to_string(entry.tag) + "; not retrying for this manager.");
                 }
             }
             granting = false;
         }
-        else if (refreshShop == kPaperPets) {
+        else if (refreshShop == kPaperPetsShopId) {
             WarnPaperPetsOnce(8, "Paper Pets publication deferred: shop or player manager qualification failed.");
         }
     }
@@ -730,14 +1006,14 @@ void ShutdownItemStateHooks() {
 extern "C" REXFABRIC_MOD_EXPORT int32_t VivaApHouseRegister(
     uint32_t tag, uint32_t ordinal, uint32_t species) {
     std::lock_guard lock(registrationLock);
-    if (active.load() || !api || !tag || !species || ordinal >= 629) return 0;
-    if (FindEntry(tag) || entryCount == kMaxEntries) return 0;
+    if (active.load() || !api || !tag || !species || ordinal >= kMaximumEntries) return 0;
+    if (FindEntry(tag) || entryCount == kMaximumEntries) return 0;
     auto& entry = entries[entryCount++];
     entry.tag = tag;
     entry.ordinal = ordinal;
-    entry.itemClass = kHouseClass;
-    entry.shop = kWilly;
-    entry.queue = 5;
+    entry.itemClass = kHouseItemClass;
+    entry.shop = kWillyShopId;
+    entry.queue = kHouseQueue;
     entry.trigger = species;
     entry.owned.store(false);
     entry.attemptedManager.store(0);
@@ -749,15 +1025,15 @@ extern "C" REXFABRIC_MOD_EXPORT int32_t VivaApLottieRegister(
     std::lock_guard lock(registrationLock);
     // The caller supplies verified GeneralStore metadata for an in-scope item.
     // The pending-row check enforces a single ordinary level condition.
-    if (active.load() || !api || !tag || ordinal >= 629 || level <= 1 ||
-        itemClass >= 45 || itemClass == kHouseClass || itemClass == kSeedClass ||
-        FindEntry(tag) || entryCount == kMaxEntries) return 0;
+    if (active.load() || !api || !tag || ordinal >= kMaximumEntries || level <= 1 ||
+        itemClass >= kLottieItemClassUpperBoundExclusive || itemClass == kHouseItemClass || itemClass == kSeedItemClass ||
+        FindEntry(tag) || entryCount == kMaximumEntries) return 0;
     auto& entry = entries[entryCount++];
     entry.tag = tag;
     entry.ordinal = ordinal;
     entry.itemClass = itemClass;
-    entry.shop = kLottie;
-    entry.queue = 1;
+    entry.shop = kLottieShopId;
+    entry.queue = kLottieQueue;
     entry.trigger = level;
     entry.owned.store(false);
     entry.attemptedManager.store(0);
@@ -767,15 +1043,15 @@ extern "C" REXFABRIC_MOD_EXPORT int32_t VivaApLottieRegister(
 extern "C" REXFABRIC_MOD_EXPORT int32_t VivaApAccessoryRegister(
     uint32_t tag, uint32_t ordinal, uint32_t itemClass, uint32_t level, uint32_t mask) {
     std::lock_guard lock(registrationLock);
-    if (active.load() || !api || !tag || ordinal >= 629 || level <= 1 ||
-        itemClass != kAccessoryClass || mask != 0x2 ||
-        FindEntry(tag) || entryCount == kMaxEntries) return 0;
+    if (active.load() || !api || !tag || ordinal >= kMaximumEntries || level <= 1 ||
+        itemClass != kAccessoryItemClass || mask != kAccessoryRegistrationMask ||
+        FindEntry(tag) || entryCount == kMaximumEntries) return 0;
     auto& entry = entries[entryCount++];
     entry.tag = tag;
     entry.ordinal = ordinal;
     entry.itemClass = itemClass;
-    entry.shop = kPaperPets;
-    entry.queue = 1;
+    entry.shop = kPaperPetsShopId;
+    entry.queue = kPaperPetsQueue;
     entry.trigger = level;
     entry.owned.store(false);
     entry.attemptedManager.store(0);
@@ -788,19 +1064,19 @@ extern "C" REXFABRIC_MOD_EXPORT int32_t VivaApSeedRegister(
     uint32_t tag, uint32_t ordinal, uint32_t itemClass, uint32_t level,
     uint32_t acquisition, uint32_t mask) {
     std::lock_guard lock(registrationLock);
-    const bool defaultSeed = ((tag == 441 && ordinal == 46) ||
-                              (tag == 442 && ordinal == 45)) &&
+    const bool defaultSeed = ((tag == kDefaultSeedTagFirst && ordinal == kDefaultSeedOrdinalFirst) ||
+                              (tag == kDefaultSeedTagSecond && ordinal == kDefaultSeedOrdinalSecond)) &&
         level == 0 && acquisition == 1 && mask == 0;
-    const bool pendingSeed = level > 1 && acquisition == tag && mask == 0x6;
-    if (active.load() || !api || !tag || ordinal >= kMaxEntries ||
-        itemClass != kSeedClass || (!defaultSeed && !pendingSeed) ||
-        FindEntry(tag) || entryCount == kMaxEntries) return 0;
+    const bool pendingSeed = level > 1 && acquisition == tag && mask == kPendingSeedExpectedMask;
+    if (active.load() || !api || !tag || ordinal >= kMaximumEntries ||
+        itemClass != kSeedItemClass || (!defaultSeed && !pendingSeed) ||
+        FindEntry(tag) || entryCount == kMaximumEntries) return 0;
     auto& entry = entries[entryCount++];
     entry.tag = tag;
     entry.ordinal = ordinal;
     entry.itemClass = itemClass;
-    entry.shop = kLottie;
-    entry.queue = 1;
+    entry.shop = kLottieShopId;
+    entry.queue = kLottieQueue;
     entry.trigger = level;
     entry.acquisitionTrigger = acquisition;
     entry.expectedPendingMask = mask;
@@ -819,43 +1095,43 @@ extern "C" REXFABRIC_MOD_EXPORT int32_t VivaApHousePrepare() {
         !api->read_u32 || !api->write_u32) return 0;
     bool hasLottie = false, hasPaperPets = false;
     for (uint32_t i = 0; i < entryCount; ++i) {
-        hasLottie |= entries[i].shop == kLottie;
-        hasPaperPets |= entries[i].shop == kPaperPets;
+        hasLottie |= entries[i].shop == kLottieShopId;
+        hasPaperPets |= entries[i].shop == kPaperPetsShopId;
     }
-    if (!api->is_hookable(kReelBuilder) ||
-        !api->is_hookable(kPlacementValidate) ||
-        (hasLottie && !api->is_hookable(kSelectItem)) ||
-        (hasPaperPets && (!api->is_hookable(kAccessoryColours) ||
-                          !api->is_hookable(kShopAction) || !api->is_hookable(kHostPlayer))) ||
-        !api->is_hookable(kShopRefresh) ||
-        !api->is_hookable(kPublisher) ||
-        !api->is_hookable(kHasMembership) || !api->is_hookable(kTopGarden)) return 0;
+    if (!api->is_hookable(kReelBuilderAddress) ||
+        !api->is_hookable(kPlacementValidateAddress) ||
+        (hasLottie && !api->is_hookable(kSelectItemAddress)) ||
+        (hasPaperPets && (!api->is_hookable(kAccessoryColoursAddress) ||
+                          !api->is_hookable(kShopActionAddress) || !api->is_hookable(kHostPlayerAddress))) ||
+        !api->is_hookable(kShopRefreshAddress) ||
+        !api->is_hookable(kPublisherAddress) ||
+        !api->is_hookable(kHasMembershipAddress) || !api->is_hookable(kTopGardenAddress)) return 0;
 
-    reelHook = api->hook(mod, kReelBuilder, OnReelBuilt, nullptr);
+    reelHook = api->hook(mod, kReelBuilderAddress, OnReelBuilt, nullptr);
     if (!reelHook) return 0;
-    placementHook = api->hook(mod, kPlacementValidate, OnPlacement, nullptr);
+    placementHook = api->hook(mod, kPlacementValidateAddress, OnPlacement, nullptr);
     if (!placementHook) {
         vivaap::ShutdownItemStateHooks();
         return 0;
     }
-    if (hasLottie) selectionHook = api->hook(mod, kSelectItem, OnSelectItem, nullptr);
+    if (hasLottie) selectionHook = api->hook(mod, kSelectItemAddress, OnSelectItem, nullptr);
     if (hasLottie && !selectionHook) {
         vivaap::ShutdownItemStateHooks();
         return 0;
     }
     if (hasPaperPets) {
-        colourHook = api->hook(mod, kAccessoryColours, OnAccessoryColours, nullptr);
+        colourHook = api->hook(mod, kAccessoryColoursAddress, OnAccessoryColours, nullptr);
         if (!colourHook) {
             vivaap::ShutdownItemStateHooks();
             return 0;
         }
-        actionHook = api->hook(mod, kShopAction, OnShopAction, nullptr);
+        actionHook = api->hook(mod, kShopActionAddress, OnShopAction, nullptr);
         if (!actionHook) {
             vivaap::ShutdownItemStateHooks();
             return 0;
         }
     }
-    refreshHook = api->hook(mod, kShopRefresh, OnShopRefresh, nullptr);
+    refreshHook = api->hook(mod, kShopRefreshAddress, OnShopRefresh, nullptr);
     if (!refreshHook) {
         vivaap::ShutdownItemStateHooks();
         return 0;

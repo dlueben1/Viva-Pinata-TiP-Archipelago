@@ -13,8 +13,12 @@ namespace VivaAP.RegressionTests;
 // a garden-feature placement, its start-animals tag group, and one candidate tag record.
 public class StartingGardenTests
 {
-    private const uint Scene = 0x30000, Asset = 0x40000, Record = 0x50000, Marker = 0x60000;
-    private const uint TutorialFlag = 0x83DBED7C, JustForFunFlag = 0x83DBED80;
+    private const uint Scene = 0x30000,
+        Asset = 0x40000,
+        Record = 0x50000,
+        Marker = 0x60000;
+    private const uint TutorialFlag = 0x83DBED7C,
+        JustForFunFlag = 0x83DBED80;
     private const string GroupName = "aid_taggroup_pinata_gardenfeature_startanimals";
     private const string BoringPen = "aid_gardenfeature_pinata_pen_boring";
     private const string RaisantStarter = """{"species":"raisant","tag":3}""";
@@ -31,9 +35,16 @@ public class StartingGardenTests
 
     private static StarterConfiguration LocalStarter(string? startingPinataField)
     {
-        PesterLaunch.Read("offline", "seed", "slot", 1,
-            startingPinataField == null ? "{}" : $$"""{"starting_pinata":{{startingPinataField}}}""",
-            out StarterConfiguration starter);
+        PesterLaunch.Read(
+            "offline",
+            "seed",
+            "slot",
+            1,
+            startingPinataField == null
+                ? "{}"
+                : $$"""{"starting_pinata":{{startingPinataField}}}""",
+            out StarterConfiguration starter
+        );
         return starter;
     }
 
@@ -56,48 +67,85 @@ public class StartingGardenTests
         [NativePatchInterop.Controller, Record, Scene, 0x70000, 0x71000];
 
     private static uint[] TagArguments(uint[] group, uint candidateTag) =>
-        [NativePatchInterop.Controller, candidateTag, Scene, group[3], group[4], Record + 0x88, Record + 0x94];
+        [
+            NativePatchInterop.Controller,
+            candidateTag,
+            Scene,
+            group[3],
+            group[4],
+            Record + 0x88,
+            Record + 0x94,
+        ];
 
     // Runs one guest entry point, then restores the register file so a nested call cannot leak
     // state into its caller. Failures inside the simulated native continuation are surfaced
     // outside the patch's own recovery path.
-    private static uint InvokePatch(Patch patch, uint[] arguments, Action? nativeWork = null,
-        bool skipsOriginal = false)
+    private static uint InvokePatch(
+        Patch patch,
+        uint[] arguments,
+        Action? nativeWork = null,
+        bool skipsOriginal = false
+    )
     {
-        var saved = (NativePatchInterop.State, NativePatchInterop.Original, NativePatchInterop.OriginalCalls,
-            NativePatchInterop.OwnerThread, Registers: NativePatchInterop.Gpr.ToArray());
+        var saved = (
+            NativePatchInterop.State,
+            NativePatchInterop.Original,
+            NativePatchInterop.OriginalCalls,
+            NativePatchInterop.OwnerThread,
+            Registers: NativePatchInterop.Gpr.ToArray()
+        );
         NativePatchInterop.State = 0;
         NativePatchInterop.OriginalCalls = 0;
         NativePatchInterop.OwnerThread = Environment.CurrentManagedThreadId;
-        for (int i = 0; i < NativePatchInterop.Gpr.Length; ++i) NativePatchInterop.Gpr[i] = (ulong)(0x1000 + i);
-        for (int i = 0; i < arguments.Length; ++i) NativePatchInterop.Gpr[3 + i] = arguments[i];
+        for (int i = 0; i < NativePatchInterop.Gpr.Length; ++i)
+            NativePatchInterop.Gpr[i] = (ulong)(0x1000 + i);
+        for (int i = 0; i < arguments.Length; ++i)
+            NativePatchInterop.Gpr[3 + i] = arguments[i];
         ulong[] before = NativePatchInterop.Gpr.ToArray();
 
         Exception? nativeFailure = null;
         NativePatchInterop.Original = () =>
         {
-            try { nativeWork?.Invoke(); }
-            catch (Exception ex) { nativeFailure = ex; }
+            try
+            {
+                nativeWork?.Invoke();
+            }
+            catch (Exception ex)
+            {
+                nativeFailure = ex;
+            }
         };
 
         try
         {
             patch.Execute(new PatchContext(1));
-            if (nativeFailure != null) throw new Exception("Nested simulated native work failed", nativeFailure);
-            if (NativePatchInterop.OriginalCalls != (skipsOriginal ? 0 : 1) ||
-                (NativePatchInterop.State & 3) != (skipsOriginal ? 2 : 1))
+            if (nativeFailure != null)
+                throw new Exception("Nested simulated native work failed", nativeFailure);
+            if (
+                NativePatchInterop.OriginalCalls != (skipsOriginal ? 0 : 1)
+                || (NativePatchInterop.State & 3) != (skipsOriginal ? 2 : 1)
+            )
                 throw new Exception($"Unexpected native outcome at {patch.Address:X8}");
             // Only the tag entry point may rewrite the candidate placement argument.
-            if (!skipsOriginal) before[4] = NativePatchInterop.Gpr[4];
-            if (!before.SequenceEqual(NativePatchInterop.Gpr) ||
-                NativePatchInterop.GuestCalls.Count != 0 || NativePatchInterop.Writes != 0)
+            if (!skipsOriginal)
+                before[4] = NativePatchInterop.Gpr[4];
+            if (
+                !before.SequenceEqual(NativePatchInterop.Gpr)
+                || NativePatchInterop.GuestCalls.Count != 0
+                || NativePatchInterop.Writes != 0
+            )
                 throw new Exception("Unexpected argument, guest call or memory mutation");
             return (uint)NativePatchInterop.Gpr[4];
         }
         finally
         {
-            (NativePatchInterop.State, NativePatchInterop.Original, NativePatchInterop.OriginalCalls,
-                NativePatchInterop.OwnerThread, _) = saved;
+            (
+                NativePatchInterop.State,
+                NativePatchInterop.Original,
+                NativePatchInterop.OriginalCalls,
+                NativePatchInterop.OwnerThread,
+                _
+            ) = saved;
             saved.Registers.CopyTo(NativePatchInterop.Gpr, 0);
         }
     }
@@ -108,7 +156,11 @@ public class StartingGardenTests
     private static void WithinStartAnimalPen(Patch[] hooks, Action<uint[]> tagEntry)
     {
         uint[] group = GroupArguments();
-        InvokePatch(hooks[0], PenArguments(), () => InvokePatch(hooks[1], group, () => tagEntry(group)));
+        InvokePatch(
+            hooks[0],
+            PenArguments(),
+            () => InvokePatch(hooks[1], group, () => tagEntry(group))
+        );
     }
 
     #region Local and server configuration
@@ -153,7 +205,7 @@ public class StartingGardenTests
         StarterConfiguration none = LocalStarter("""{"species":"none","tag":null}""");
         var server = new Dictionary<string, object>
         {
-            ["starting_pinata"] = JObject.Parse("""{"species":"none","tag":null}""")
+            ["starting_pinata"] = JObject.Parse("""{"species":"none","tag":null}"""),
         };
 
         LogUtility.Warnings.Clear();
@@ -181,19 +233,31 @@ public class StartingGardenTests
     [InlineData("pretztail", 43u, "aid_gardenfeature_pinata_pen_double", 3u)]
     [InlineData("lickatoad", 44u, "aid_gardenfeature_pinata_pen_notched", 58u)]
     [InlineData("bunnycomb", 96u, "aid_gardenfeature_pinata_pen_squaresmall", 44u)]
-    public void ConfiguredStarterReplacesTheNativePlacementOnce(string species, uint tag, string penAsset,
-        uint nativeTag)
+    public void ConfiguredStarterReplacesTheNativePlacementOnce(
+        string species,
+        uint tag,
+        string penAsset,
+        uint nativeTag
+    )
     {
         ArmStartAnimalPen(penAsset);
-        Patch[] hooks = PatchStarter.Create(LocalStarter($$"""{"species":"{{species}}","tag":{{tag}}}"""));
-        Assert.Equal(new uint[] { 0x823D7C38, 0x823D7E90, 0x823D8050 }, hooks.Select(patch => patch.Address));
+        Patch[] hooks = PatchStarter.Create(
+            LocalStarter($$"""{"species":"{{species}}","tag":{{tag}}}""")
+        );
+        Assert.Equal(
+            new uint[] { 0x823D7C38, 0x823D7E90, 0x823D8050 },
+            hooks.Select(patch => patch.Address)
+        );
 
-        WithinStartAnimalPen(hooks, group =>
-        {
-            Assert.Equal(tag, InvokePatch(hooks[2], TagArguments(group, nativeTag)));
-            // The selector authorizes exactly one placement, then returns to native selection.
-            Assert.Equal(nativeTag, InvokePatch(hooks[2], TagArguments(group, nativeTag)));
-        });
+        WithinStartAnimalPen(
+            hooks,
+            group =>
+            {
+                Assert.Equal(tag, InvokePatch(hooks[2], TagArguments(group, nativeTag)));
+                // The selector authorizes exactly one placement, then returns to native selection.
+                Assert.Equal(nativeTag, InvokePatch(hooks[2], TagArguments(group, nativeTag)));
+            }
+        );
     }
 
     [Fact]
@@ -202,11 +266,17 @@ public class StartingGardenTests
         ArmStartAnimalPen();
         Patch[] hooks = PatchStarter.Create(StarterConfiguration.None);
 
-        WithinStartAnimalPen(hooks, group =>
-        {
-            Assert.Equal(3u, InvokePatch(hooks[2], TagArguments(group, 3), skipsOriginal: true));
-            Assert.Equal(3u, InvokePatch(hooks[2], TagArguments(group, 3)));
-        });
+        WithinStartAnimalPen(
+            hooks,
+            group =>
+            {
+                Assert.Equal(
+                    3u,
+                    InvokePatch(hooks[2], TagArguments(group, 3), skipsOriginal: true)
+                );
+                Assert.Equal(3u, InvokePatch(hooks[2], TagArguments(group, 3)));
+            }
+        );
     }
 
     [Theory]
@@ -218,8 +288,11 @@ public class StartingGardenTests
         ArmStartAnimalPen();
         Patch[] hooks = PatchStarter.Create(LocalStarter(RaisantStarter));
 
-        WithinStartAnimalPen(hooks, group =>
-            Assert.Equal(candidateTag, InvokePatch(hooks[2], TagArguments(group, candidateTag))));
+        WithinStartAnimalPen(
+            hooks,
+            group =>
+                Assert.Equal(candidateTag, InvokePatch(hooks[2], TagArguments(group, candidateTag)))
+        );
     }
 
     [Fact]
@@ -230,10 +303,16 @@ public class StartingGardenTests
 
         // Each entry point on its own must leave native selection untouched.
         Assert.Equal(3u, InvokePatch(hooks[2], TagArguments(GroupArguments(), 3)));
-        InvokePatch(hooks[1], GroupArguments(), () =>
-            Assert.Equal(3u, InvokePatch(hooks[2], TagArguments(GroupArguments(), 3))));
-        InvokePatch(hooks[0], PenArguments(), () =>
-            Assert.Equal(3u, InvokePatch(hooks[2], TagArguments(GroupArguments(), 3))));
+        InvokePatch(
+            hooks[1],
+            GroupArguments(),
+            () => Assert.Equal(3u, InvokePatch(hooks[2], TagArguments(GroupArguments(), 3)))
+        );
+        InvokePatch(
+            hooks[0],
+            PenArguments(),
+            () => Assert.Equal(3u, InvokePatch(hooks[2], TagArguments(GroupArguments(), 3)))
+        );
     }
 
     [Fact]
@@ -242,21 +321,31 @@ public class StartingGardenTests
         ArmStartAnimalPen();
         Patch[] hooks = PatchStarter.Create(LocalStarter(RaisantStarter));
 
-        WithinStartAnimalPen(hooks, group =>
-        {
-            Exception? otherThreadFailure = null;
-            var thread = new Thread(() =>
+        WithinStartAnimalPen(
+            hooks,
+            group =>
             {
-                try { Assert.Equal(3u, InvokePatch(hooks[2], TagArguments(group, 3))); }
-                catch (Exception ex) { otherThreadFailure = ex; }
-            });
-            thread.Start();
-            thread.Join();
-            if (otherThreadFailure != null) throw otherThreadFailure;
+                Exception? otherThreadFailure = null;
+                var thread = new Thread(() =>
+                {
+                    try
+                    {
+                        Assert.Equal(3u, InvokePatch(hooks[2], TagArguments(group, 3)));
+                    }
+                    catch (Exception ex)
+                    {
+                        otherThreadFailure = ex;
+                    }
+                });
+                thread.Start();
+                thread.Join();
+                if (otherThreadFailure != null)
+                    throw otherThreadFailure;
 
-            // The suspended pen on this thread still owns the starter scope.
-            Assert.Equal(3u, InvokePatch(hooks[2], TagArguments(group, 43)));
-        });
+                // The suspended pen on this thread still owns the starter scope.
+                Assert.Equal(3u, InvokePatch(hooks[2], TagArguments(group, 43)));
+            }
+        );
     }
 
     [Theory]
@@ -268,8 +357,10 @@ public class StartingGardenTests
         NameAt(Record + 8, tagGroupName);
         Patch[] hooks = PatchStarter.Create(LocalStarter(RaisantStarter));
 
-        WithinStartAnimalPen(hooks, group =>
-            Assert.Equal(3u, InvokePatch(hooks[2], TagArguments(group, 3))));
+        WithinStartAnimalPen(
+            hooks,
+            group => Assert.Equal(3u, InvokePatch(hooks[2], TagArguments(group, 3)))
+        );
     }
 
     [Fact]
@@ -278,8 +369,10 @@ public class StartingGardenTests
         ArmStartAnimalPen(BoringPen + "_extra");
         Patch[] hooks = PatchStarter.Create(LocalStarter(RaisantStarter));
 
-        WithinStartAnimalPen(hooks, group =>
-            Assert.Equal(3u, InvokePatch(hooks[2], TagArguments(group, 3))));
+        WithinStartAnimalPen(
+            hooks,
+            group => Assert.Equal(3u, InvokePatch(hooks[2], TagArguments(group, 3)))
+        );
     }
 
     [Fact]
@@ -288,9 +381,16 @@ public class StartingGardenTests
         ArmStartAnimalPen();
         Patch[] hooks = PatchStarter.Create(LocalStarter(RaisantStarter));
 
-        InvokePatch(hooks[0], PenArguments(snap: 0x26), () =>
-            InvokePatch(hooks[1], GroupArguments(), () =>
-                Assert.Equal(3u, InvokePatch(hooks[2], TagArguments(GroupArguments(), 3)))));
+        InvokePatch(
+            hooks[0],
+            PenArguments(snap: 0x26),
+            () =>
+                InvokePatch(
+                    hooks[1],
+                    GroupArguments(),
+                    () => Assert.Equal(3u, InvokePatch(hooks[2], TagArguments(GroupArguments(), 3)))
+                )
+        );
     }
 
     [Theory]
@@ -302,8 +402,10 @@ public class StartingGardenTests
         NativePatchInterop.Put(modeFlag, 1);
         Patch[] hooks = PatchStarter.Create(LocalStarter(RaisantStarter));
 
-        WithinStartAnimalPen(hooks, group =>
-            Assert.Equal(3u, InvokePatch(hooks[2], TagArguments(group, 3))));
+        WithinStartAnimalPen(
+            hooks,
+            group => Assert.Equal(3u, InvokePatch(hooks[2], TagArguments(group, 3)))
+        );
     }
 
     [Theory]
@@ -316,8 +418,10 @@ public class StartingGardenTests
         NativePatchInterop.Put(Record + recordField, 0);
         Patch[] hooks = PatchStarter.Create(LocalStarter(RaisantStarter));
 
-        WithinStartAnimalPen(hooks, group =>
-            Assert.Equal(3u, InvokePatch(hooks[2], TagArguments(group, 3))));
+        WithinStartAnimalPen(
+            hooks,
+            group => Assert.Equal(3u, InvokePatch(hooks[2], TagArguments(group, 3)))
+        );
     }
 
     [Theory]
@@ -329,12 +433,15 @@ public class StartingGardenTests
         ArmStartAnimalPen();
         Patch[] hooks = PatchStarter.Create(LocalStarter(RaisantStarter));
 
-        WithinStartAnimalPen(hooks, group =>
-        {
-            uint[] tag = TagArguments(group, 3);
-            tag[tagArgumentIndex]++;
-            Assert.Equal(3u, InvokePatch(hooks[2], tag));
-        });
+        WithinStartAnimalPen(
+            hooks,
+            group =>
+            {
+                uint[] tag = TagArguments(group, 3);
+                tag[tagArgumentIndex]++;
+                Assert.Equal(3u, InvokePatch(hooks[2], tag));
+            }
+        );
     }
 
     #endregion
@@ -350,10 +457,13 @@ public class StartingGardenTests
     {
         ArmStartAnimalPen();
         Patch[] hooks = PatchStarter.Create(LocalStarter(RaisantStarter));
-        NativePatchInterop.FailAccess = (failed, target) => failed == operation && target == argument;
+        NativePatchInterop.FailAccess = (failed, target) =>
+            failed == operation && target == argument;
 
-        WithinStartAnimalPen(hooks, group =>
-            Assert.Equal(3u, InvokePatch(hooks[2], TagArguments(group, 3))));
+        WithinStartAnimalPen(
+            hooks,
+            group => Assert.Equal(3u, InvokePatch(hooks[2], TagArguments(group, 3)))
+        );
     }
 
     [Theory]
@@ -365,8 +475,10 @@ public class StartingGardenTests
         Patch[] hooks = PatchStarter.Create(LocalStarter(startingPinata));
         NativePatchInterop.FailAccess = (operation, _) => operation == 2 || operation == 8;
 
-        WithinStartAnimalPen(hooks, group =>
-            Assert.Equal(3u, InvokePatch(hooks[2], TagArguments(group, 3))));
+        WithinStartAnimalPen(
+            hooks,
+            group => Assert.Equal(3u, InvokePatch(hooks[2], TagArguments(group, 3)))
+        );
     }
 
     // A replacement makes one original call; an empty pen makes one skip call. The first attempt
@@ -374,59 +486,76 @@ public class StartingGardenTests
     [Theory]
     [InlineData(RaisantStarter, 7u)]
     [InlineData("""{"species":"none","tag":null}""", 8u)]
-    public void StarterHooksStillReachTheNativeOutcomeOnceAfterATransientFailure(string startingPinata,
-        uint failingOperation)
+    public void StarterHooksStillReachTheNativeOutcomeOnceAfterATransientFailure(
+        string startingPinata,
+        uint failingOperation
+    )
     {
         ArmStartAnimalPen();
         Patch[] hooks = PatchStarter.Create(LocalStarter(startingPinata));
 
-        WithinStartAnimalPen(hooks, group =>
-        {
-            // Only the tag entry's first native outcome attempt fails.
-            int attempts = 0;
-            NativePatchInterop.FailAccess = (operation, _) =>
-                operation == failingOperation && ++attempts == 1;
-            try { Assert.Equal(3u, InvokePatch(hooks[2], TagArguments(group, 3))); }
-            finally { NativePatchInterop.FailAccess = null; }
-        });
+        WithinStartAnimalPen(
+            hooks,
+            group =>
+            {
+                // Only the tag entry's first native outcome attempt fails.
+                int attempts = 0;
+                NativePatchInterop.FailAccess = (operation, _) =>
+                    operation == failingOperation && ++attempts == 1;
+                try
+                {
+                    Assert.Equal(3u, InvokePatch(hooks[2], TagArguments(group, 3)));
+                }
+                finally
+                {
+                    NativePatchInterop.FailAccess = null;
+                }
+            }
+        );
     }
 
     [Fact]
     public void StarterHooksCompleteTheValidatedReplacementWhenArgumentRollbackFails()
     {
         ArmStartAnimalPen();
-        Patch[] hooks = StarterPatch.Create(LocalStarter(RaisantStarter));
+        Patch[] hooks = PatchStarter.Create(LocalStarter(RaisantStarter));
         const uint nativeStarterTag = 43; // Pretztail
         const uint replacementTag = 3; // Raisant
         const uint writeRegisterOperation = 2;
         const uint callOriginalOperation = 7;
 
-        WithinStartAnimalPen(hooks, group =>
-        {
-            int registerWrites = 0;
-            int originalAttempts = 0;
-
-            // The replacement write succeeds, but the first original call and the
-            // subsequent attempt to restore the native starter tag both fail.
-            NativePatchInterop.FailAccess = (operation, _) =>
-                (operation == writeRegisterOperation && ++registerWrites == 2) ||
-                (operation == callOriginalOperation && ++originalAttempts == 1);
-
-            try
+        WithinStartAnimalPen(
+            hooks,
+            group =>
             {
-                uint result = InvokePatch(hooks[2], TagArguments(group, nativeStarterTag), () =>
-                    Assert.Equal((ulong)replacementTag, NativePatchInterop.Gpr[4]));
+                int registerWrites = 0;
+                int originalAttempts = 0;
 
-                // InvokePatch also verifies that the native original completes exactly once.
-                Assert.Equal(replacementTag, result);
-                Assert.Equal(2, registerWrites);
-                Assert.Equal(2, originalAttempts);
+                // The replacement write succeeds, but the first original call and the
+                // subsequent attempt to restore the native starter tag both fail.
+                NativePatchInterop.FailAccess = (operation, _) =>
+                    (operation == writeRegisterOperation && ++registerWrites == 2)
+                    || (operation == callOriginalOperation && ++originalAttempts == 1);
+
+                try
+                {
+                    uint result = InvokePatch(
+                        hooks[2],
+                        TagArguments(group, nativeStarterTag),
+                        () => Assert.Equal((ulong)replacementTag, NativePatchInterop.Gpr[4])
+                    );
+
+                    // InvokePatch also verifies that the native original completes exactly once.
+                    Assert.Equal(replacementTag, result);
+                    Assert.Equal(2, registerWrites);
+                    Assert.Equal(2, originalAttempts);
+                }
+                finally
+                {
+                    NativePatchInterop.FailAccess = null;
+                }
             }
-            finally
-            {
-                NativePatchInterop.FailAccess = null;
-            }
-        });
+        );
     }
 
     [Fact]
@@ -436,25 +565,50 @@ public class StartingGardenTests
         Patch[] hooks = PatchStarter.Create(LocalStarter(RaisantStarter));
         uint[] group = GroupArguments();
 
-        WithinStartAnimalPen(hooks, _ =>
-        {
-            NativePatchInterop.ThrowOriginal = true;
-            try { Assert.Equal(3u, InvokePatch(hooks[2], TagArguments(group, 3))); }
-            finally { NativePatchInterop.ThrowOriginal = false; }
-        });
+        WithinStartAnimalPen(
+            hooks,
+            _ =>
+            {
+                NativePatchInterop.ThrowOriginal = true;
+                try
+                {
+                    Assert.Equal(3u, InvokePatch(hooks[2], TagArguments(group, 3)));
+                }
+                finally
+                {
+                    NativePatchInterop.ThrowOriginal = false;
+                }
+            }
+        );
 
         // The same holds for an outer entry point, and a later entry still works normally.
         NativePatchInterop.ThrowOriginal = true;
-        try { InvokePatch(hooks[0], PenArguments()); }
-        finally { NativePatchInterop.ThrowOriginal = false; }
-
-        InvokePatch(hooks[0], PenArguments(), () =>
+        try
         {
-            NativePatchInterop.ThrowOriginal = true;
-            try { InvokePatch(hooks[1], GroupArguments()); }
-            finally { NativePatchInterop.ThrowOriginal = false; }
-            Assert.Equal(3u, InvokePatch(hooks[2], TagArguments(GroupArguments(), 3)));
-        });
+            InvokePatch(hooks[0], PenArguments());
+        }
+        finally
+        {
+            NativePatchInterop.ThrowOriginal = false;
+        }
+
+        InvokePatch(
+            hooks[0],
+            PenArguments(),
+            () =>
+            {
+                NativePatchInterop.ThrowOriginal = true;
+                try
+                {
+                    InvokePatch(hooks[1], GroupArguments());
+                }
+                finally
+                {
+                    NativePatchInterop.ThrowOriginal = false;
+                }
+                Assert.Equal(3u, InvokePatch(hooks[2], TagArguments(GroupArguments(), 3)));
+            }
+        );
     }
 
     #endregion
