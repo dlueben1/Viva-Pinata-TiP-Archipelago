@@ -157,10 +157,34 @@ internal static class NotificationNative
         }
     }
 
+    // Scratch-buffer layout used by Submit. Offsets are byte offsets from the
+    // allocated scratch address; the identity and helper tag are also checked
+    // against a created card in ShortPreview.
+    private const int ScratchBarHandleOffset = 0;
+    private const int ScratchRemainsOffset = 8;
+    private const int ScratchAllowClearOffset = 0x10;
+    private const int ScratchHandlePointerOffset = 0x18;
+    private const int ScratchIdentityPointerOffset = 0x24;
+    private const int ScratchHelperTagOffset = 0x2C;
+    private const int ScratchArgsOffset = 0x34;
+    private const int ScratchHandleOffset = 0x4C;
+    private const int ScratchIdentityOffset = 0x50;
+    private const int ScratchTextOffset = 0x58;
+    private const int ScratchIdentityLength = 8;
+    private const uint ScratchAlignment = 8;
+    private const uint ScratchRemainsValue = 1;
+    private const uint ScratchAllowClearValue = 1;
+    private const uint JeffeHelperTag = 416; // Helper_jeffe, existing 0264B3941F8F0119 icon and Pip portrait
+    private const uint NotificationIdentityHigh = 0x86E8FAB8;
+    private const uint NotificationIdentityLow = 0x32C90017;
+    private const ulong NotificationIdentity = ((ulong)NotificationIdentityHigh << 32) | NotificationIdentityLow;
+    private const uint UnassignedHandle = uint.MaxValue;
+    private const uint NotificationAlertType = 0x86;
+
     private static void Submit(PatchContext context, uint bar, uint barHandle, NativeNotifications.Request request)
     {
         byte[] text = Encoding.BigEndianUnicode.GetBytes(request.Body + '\0');
-        uint size = checked(0x58u + (uint)text.Length);
+        uint size = checked((uint)ScratchTextOffset + (uint)text.Length);
         uint scratch = 0, args = 0;
         bool scratchKnown = false, argsKnown = false, helpersReturned = true;
         try
@@ -171,18 +195,18 @@ internal static class NotificationNative
             if (allocation == 0) { NativeNotifications.Log("guest allocation refused; card omitted."); return; }
             scratch = PatchContext.GuestAddress(allocation);
             scratchKnown = true;
-            if ((scratch & 7) != 0) throw new InvalidOperationException("Guest scratch is not eight-byte aligned.");
+            if ((scratch & (ScratchAlignment - 1)) != 0) throw new InvalidOperationException("Guest scratch is not eight-byte aligned.");
             var buffer = new byte[size];
             void Put(int offset, uint value) => BinaryPrimitives.WriteUInt32BigEndian(buffer.AsSpan(offset, 4), value);
-            Put(0, barHandle);
-            Put(8, 1); // remains
-            Put(0x10, 1); // allowClear; no automatic presentation, timeout, actors or callbacks
-            Put(0x18, scratch + 0x4C);
-            Put(0x24, scratch + 0x50);
-            Put(0x2C, 416); // Helper_jeffe, existing 0264B3941F8F0119 icon and Pip portrait
-            Put(0x4C, uint.MaxValue);
-            BinaryPrimitives.WriteUInt64BigEndian(buffer.AsSpan(0x50, 8), 0x86E8FAB832C90017);
-            text.CopyTo(buffer, 0x58);
+            Put(ScratchBarHandleOffset, barHandle);
+            Put(ScratchRemainsOffset, ScratchRemainsValue); // remains
+            Put(ScratchAllowClearOffset, ScratchAllowClearValue); // allowClear; no automatic presentation, timeout, actors or callbacks
+            Put(ScratchHandlePointerOffset, scratch + ScratchHandleOffset);
+            Put(ScratchIdentityPointerOffset, scratch + ScratchIdentityOffset);
+            Put(ScratchHelperTagOffset, JeffeHelperTag);
+            Put(ScratchHandleOffset, UnassignedHandle);
+            BinaryPrimitives.WriteUInt64BigEndian(buffer.AsSpan(ScratchIdentityOffset, ScratchIdentityLength), NotificationIdentity);
+            text.CopyTo(buffer, ScratchTextOffset);
             context.WriteBytes(scratch, buffer);
             helpersReturned = false;
             uint list = (uint)context.CallGuest(NewArgs, []);
@@ -191,17 +215,17 @@ internal static class NotificationNative
             args = PatchContext.GuestAddress(list);
             argsKnown = true;
             helpersReturned = false;
-            context.CallGuest(AddText, [args, scratch + 0x58, (ulong)request.Body.Length]);
+            context.CallGuest(AddText, [args, scratch + ScratchTextOffset, (ulong)request.Body.Length]);
             helpersReturned = true;
-            context.WriteUInt32(scratch + 0x34, args);
+            context.WriteUInt32(scratch + ScratchArgsOffset, args);
             if (!NativeNotifications.CanDisplay(request)) return;
             adding = request;
             addingBar = barHandle; // Immediate preview can run inside AddAlert, before it returns.
             helpersReturned = false;
-            context.CallGuest(AddAlert, [bar, 0x86, scratch]);
+            context.CallGuest(AddAlert, [bar, NotificationAlertType, scratch]);
             helpersReturned = true;
-            uint handle = context.ReadUInt32(scratch + 0x4C);
-            if (handle == uint.MaxValue)
+            uint handle = context.ReadUInt32(scratch + ScratchHandleOffset);
+            if (handle == UnassignedHandle)
             {
                 NativeNotifications.Log("native scene creation refused; card omitted.");
                 return;
@@ -283,10 +307,10 @@ internal static class NotificationNative
         uint start = card + 0x408;
         Span<byte> buffer = stackalloc byte[0x50]; // 0x408..0x458
         var block = ReadBlock(context, start, buffer);
-        if (Field(context, block, start, card + 0x43C) != 0 || Field(context, block, start, card + 0x454) != 416 ||
+        if (Field(context, block, start, card + 0x43C) != 0 || Field(context, block, start, card + 0x454) != JeffeHelperTag ||
             Field(context, block, start, card + 0x448) != 0 || Field(context, block, start, card + 0x44C) != 0 ||
-            Field(context, block, start, card + 0x440) != 0x86E8FAB8 ||
-            Field(context, block, start, card + 0x444) != 0x32C90017) return;
+            Field(context, block, start, card + 0x440) != NotificationIdentityHigh ||
+            Field(context, block, start, card + 0x444) != NotificationIdentityLow) return;
         uint bar = Field(context, block, start, card + 0x408), handle = context.ReadUInt32(card + 0x178);
         string? preview = Previews.TryGetValue((bar, handle), out var existing) ? existing :
             addingBar == bar ? adding?.Preview : null;
