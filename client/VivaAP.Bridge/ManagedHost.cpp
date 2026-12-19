@@ -1,28 +1,9 @@
-// Phase 2 sign-of-life: initialize the .NET 10 runtime from the native
-// bridge and execute one managed method in VivaAP.Client.dll.
-//
-// Only Microsoft's supported native hosting APIs are used:
-//   nethost.dll      -> get_hostfxr_path   (official runtime discovery)
-//   hostfxr.dll      -> hostfxr_initialize_for_runtime_config
-//                       hostfxr_get_runtime_delegate
-//   coreclr delegate -> load_assembly_and_get_function_pointer
-//                       (UNMANAGEDCALLERSONLY_METHOD)
-//
-// Design notes:
-// - Every path is derived from the location of the loaded VivaAP.Bridge.dll
-//   (mods\VivaAP\plugins\..), never from the process working directory.
-//   Everything is wide-char so paths with spaces are safe.
-// - nethost is not link-time dependent: a deployed copy of nethost.dll next
-//   to the managed assemblies is loaded by absolute path. The runtime is the
-//   private, framework-dependent copy in <modRoot>\managed\dotnet; it is
-//   passed as dotnet_root to both get_hostfxr_path and hostfxr, and there is
-//   deliberately no fallback to a global .NET install.
-// - The host context is intentionally never closed: once hostpolicy/CoreCLR
-//   is loaded there is no supported way to unload it, and closing the
-//   context while managed code could still run is unsafe. Leaking the one
-//   handle is the conservative choice.
-// - Every failure path logs an actionable line and returns false. Nothing
-//   here may crash ReTiP or undo the Phase 1 native sign-of-life.
+/**
+ * @file ManagedHost.cpp
+ * @brief Loads the bundled .NET runtime and calls the managed entry points.
+ * @note All deployment paths are resolved from this DLL's location. The
+ *       host context and loaded runtime remain alive for the process lifetime.
+ */
 
 #include "pch.h"
 #include "ManagedHost.h"
@@ -49,10 +30,15 @@ namespace vivaap
 {
 namespace
 {
+#pragma region Hosting constants and conversion helpers
     namespace fs = std::filesystem;
 
     // Must match C#'s SuccessToken ("VIV1").
     constexpr int32_t kManagedSuccessToken = 0x56495631;
+
+    constexpr size_t kLogBufferCapacity = 1024;
+    constexpr size_t kModulePathCapacity = 32768;
+    constexpr size_t kHostfxrPathCapacity = 4096;
 
     constexpr char_t kManagedTypeName[] =
         L"VivaAP.Client.Mod, VivaAP.Client";
@@ -73,6 +59,7 @@ namespace
         vivaap::Log(level, line);
     }
 
+    /** @brief Converts a Windows wide string to UTF-8 for log messages. */
     std::string WideToUtf8(const std::wstring& text)
     {
         if (text.empty())
@@ -95,9 +82,10 @@ namespace
         return out;
     }
 
+    /** @brief Formats one bounded diagnostic line for the native logger. */
     std::string Format(const char* format, ...)
     {
-        char buffer[1024];
+        char buffer[kLogBufferCapacity];
         va_list args;
         va_start(args, format);
         const int written =
@@ -107,24 +95,31 @@ namespace
         return written < 0 ? std::string("<log truncated>") : std::string(buffer);
     }
 
+    /** @brief Checks whether the path names a regular file without throwing. */
     bool FileExists(const fs::path& path)
     {
         std::error_code ec;
         return fs::is_regular_file(path, ec);
     }
 
+    /** @brief Checks whether a canonicalized path is lexically below its root. */
     bool PathIsUnder(const fs::path& path, const fs::path& root)
     {
         std::error_code ec;
         const auto canonicalPath = fs::weakly_canonical(path, ec);
-        if (ec) { return false; }
+        if (ec) {
+            return false;
+        }
+
         const auto canonicalRoot = fs::weakly_canonical(root, ec);
-        if (ec) { return false; }
+        if (ec) {
+            return false;
+        }
         const auto rel = canonicalPath.lexically_relative(canonicalRoot);
         return !rel.empty() && *rel.begin() != L"..";
     }
 
-    // Directory containing the loaded VivaAP.Bridge.dll.
+    /** @brief Resolves the directory containing the loaded bridge module. */
     fs::path GetBridgeModuleDirectory()
     {
         HMODULE self = nullptr;
@@ -138,7 +133,7 @@ namespace
             return {};
         }
 
-        std::wstring buffer(32768, L'\0');
+        std::wstring buffer(kModulePathCapacity, L'\0');
         const DWORD length = GetModuleFileNameW(self, buffer.data(),
                                                 static_cast<DWORD>(buffer.size()));
         if (length == 0 || length >= buffer.size())
@@ -149,16 +144,21 @@ namespace
         buffer.resize(length);
         return fs::path(buffer).parent_path();
     }
+#pragma endregion
 }
 
+/**
+ * @brief Resolves the bundled hosting components and starts managed client code.
+ * @note The hostfxr handle is intentionally retained after CoreCLR starts;
+ *       unloading the runtime or closing its context is not supported safely.
+ */
 bool TryStartManagedRuntime(const RexFabricApi* api, RexFabricMod* mod, bool requiresPolicy)
 {
     try
     {
         Log(api, mod, REXFABRIC_LOG_INFO, "VivaAP: Initializing .NET runtime");
 
-        /// All hosting files live in <modRoot>\managed, beside the
-        /// RexFabric-scanned plugins\ folder.
+        // Hosting files live below <modRoot>\managed, beside plugins\.
         const auto pluginDirectory = GetBridgeModuleDirectory();
         const DWORD gleResolve = GetLastError();
         if (pluginDirectory.empty())
@@ -211,7 +211,7 @@ bool TryStartManagedRuntime(const RexFabricApi* api, RexFabricMod* mod, bool req
             return false;
         }
 
-        // Stage 1: nethost's official get_hostfxr_path discovery.
+        // Discover hostfxr through nethost from the bundled runtime.
         HMODULE nethost = LoadLibraryExW(
             nethostPath.c_str(), nullptr, LOAD_WITH_ALTERED_SEARCH_PATH);
         if (!nethost)
@@ -234,7 +234,7 @@ bool TryStartManagedRuntime(const RexFabricApi* api, RexFabricMod* mod, bool req
             return false;
         }
 
-        std::wstring hostfxrPath(4096, L'\0');
+        std::wstring hostfxrPath(kHostfxrPathCapacity, L'\0');
         size_t hostfxrPathSize = hostfxrPath.size();
         get_hostfxr_parameters fxrParameters{};
         fxrParameters.size = sizeof(get_hostfxr_parameters);
@@ -263,8 +263,7 @@ bool TryStartManagedRuntime(const RexFabricApi* api, RexFabricMod* mod, bool req
         Log(api, mod, REXFABRIC_LOG_INFO,
             "VivaAP: hostfxr located at " + WideToUtf8(hostfxrPath));
 
-        // Stage 2: load hostfxr and initialize the hosting components from
-        // the managed app's runtimeconfig.json.
+        // Load hostfxr and initialize the hosting components from runtimeconfig.json.
         HMODULE hostfxr = LoadLibraryExW(
             hostfxrPath.c_str(), nullptr, LOAD_WITH_ALTERED_SEARCH_PATH);
         if (!hostfxr)
@@ -298,8 +297,7 @@ bool TryStartManagedRuntime(const RexFabricApi* api, RexFabricMod* mod, bool req
         initParameters.dotnet_root = dotnetRootString.c_str();
         int32_t hr = initializeForRuntimeConfig(
             runtimeConfigPath.c_str(), &initParameters, &hostContext);
-        /// 0x0 Success, 0x1 Success_HostAlreadyInitialized,
-        /// 0x2 Success_DifferentRuntimeProperties are all usable.
+        // Nonnegative hostfxr statuses are usable when a context was returned.
         if (hr < 0 || !hostContext)
         {
             Log(api, mod, REXFABRIC_LOG_ERROR,
@@ -319,9 +317,7 @@ bool TryStartManagedRuntime(const RexFabricApi* api, RexFabricMod* mod, bool req
 
         Log(api, mod, REXFABRIC_LOG_INFO, "VivaAP: hostfxr initialized");
 
-        /// Stage 3: obtain load_assembly_and_get_function_pointer (this is
-        /// the call that actually brings CoreCLR online), then resolve the
-        /// managed entry point.
+        // Obtain the loader delegate, which brings CoreCLR online, then resolve the entry point.
         void* loaderDelegate = nullptr;
         hr = getRuntimeDelegate(
             hostContext, hdt_load_assembly_and_get_function_pointer,
@@ -358,7 +354,7 @@ bool TryStartManagedRuntime(const RexFabricApi* api, RexFabricMod* mod, bool req
                     " (framework " + WideToUtf8(depsPath.native()) + ")");
             }
 
-            std::wstring coreClrPath(32768, L'\0');
+            std::wstring coreClrPath(kModulePathCapacity, L'\0');
             const HMODULE coreClr = GetModuleHandleW(L"coreclr.dll");
             const DWORD length = coreClr
                 ? GetModuleFileNameW(coreClr, coreClrPath.data(),
@@ -390,9 +386,7 @@ bool TryStartManagedRuntime(const RexFabricApi* api, RexFabricMod* mod, bool req
             return false;
         }
 
-        /// Stage 4: invoke the managed sign-of-life method. The host context
-        /// is deliberately left open (see file header): unloading the CLR is
-        /// unsupported and unsafe while managed code may still run.
+        // Resolve shutdown before invoking the managed entry point.
         void* shutdownPointer = nullptr;
         hr = loadAssemblyAndGetFunctionPointer(
             assemblyPath.c_str(), kManagedTypeName, L"VivaApManagedShutdown",
@@ -431,6 +425,9 @@ bool TryStartManagedRuntime(const RexFabricApi* api, RexFabricMod* mod, bool req
 
 void StopManagedRuntime()
 {
-    if (g_shutdown) { g_shutdown(); g_shutdown = nullptr; }
+    if (g_shutdown) {
+        g_shutdown();
+        g_shutdown = nullptr;
+    }
 }
 }

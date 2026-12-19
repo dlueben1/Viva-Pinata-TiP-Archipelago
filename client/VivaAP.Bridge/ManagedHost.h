@@ -1,22 +1,30 @@
-#pragma once
+/**
+ * @file ManagedHost.h
+ * @brief Declares startup and shutdown operations for the embedded CLR host.
+ */
 
-// Phase 2: .NET 10 native hosting from the VivaAP.Bridge native DLL.
-// Official hosting APIs only: nethost (get_hostfxr_path) -> hostfxr
-// (hostfxr_initialize_for_runtime_config, hdt_load_assembly_and_get_function_pointer)
-// -> VivaAP.Client.dll [UnmanagedCallersOnly] entry point.
+#pragma once
 
 struct RexFabricApi;
 struct RexFabricMod;
 
-namespace vivaap
-{
-    // Starts the CLR using the mod's managed\ folder and invokes one managed
-    // sign-of-life method. Never throws, never terminates the host process:
-    // every stage (success or failure) is logged through RexFabric and
-    // Visual Studio debugger output.
-    //
-    // Returns true only when the managed entry point executed and returned
-    // the expected success token. V3 launches require a policy-aware entry.
-    void StopManagedRuntime();
-    bool TryStartManagedRuntime(const RexFabricApi* api, RexFabricMod* mod, bool requiresPolicy);
-}
+namespace vivaap {
+
+/**
+ * @brief Starts the bundled CLR and invokes the managed client entry point.
+ * @param api Borrowed RexFabric API table used for host logging.
+ * @param mod Host-owned module handle associated with logging.
+ * @param requiresPolicy Whether startup must resolve the tutorial-policy entry point.
+ * @return True only when the managed entry point returns its expected success token.
+ * @note This function contains failures and reports them through the native logger.
+ *       The host context remains loaded because CoreCLR cannot safely be unloaded.
+ */
+bool TryStartManagedRuntime(const RexFabricApi* api, RexFabricMod* mod, bool requiresPolicy);
+
+/**
+ * @brief Invokes the managed shutdown entry point when it was resolved.
+ * @note The CLR remains loaded for the process lifetime.
+ */
+void StopManagedRuntime();
+
+} // namespace vivaap
