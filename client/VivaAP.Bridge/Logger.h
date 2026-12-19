@@ -30,8 +30,9 @@ void Log(RexFabricLogLevel level, const std::string& message);
 
 /**
  * @brief Native logging export called by the managed client.
- * @param severity Integer representation of a RexFabric log severity.
- * @param message Null-terminated message text, if available.
- * @note C ABI export. Invalid severity values are mapped to error severity.
+ * @param severity RexFabric severity value: 0 debug, 1 info, 2 warning, 3 error.
+ * @param message Borrowed NUL-terminated UTF-8 text supplied by managed marshalling.
+ * @note C ABI export. The bridge copies text while composing the log line and
+ *       retains no pointer. Invalid severity values are mapped to error severity.
  */
 extern "C" REXFABRIC_MOD_EXPORT void VivaApLog(int severity, const char* message);

@@ -33,7 +33,7 @@ namespace
 #pragma region Hosting constants and conversion helpers
     namespace fs = std::filesystem;
 
-    // Must match C#'s SuccessToken ("VIV1").
+    // Must match Mod.SuccessToken. The bytes 0x31 0x56 0x49 0x56 spell "VIV1".
     constexpr int32_t kManagedSuccessToken = 0x56495631;
 
     constexpr size_t kLogBufferCapacity = 1024;
@@ -47,8 +47,9 @@ namespace
     using get_hostfxr_path_fn =
         int(NETHOST_CALLTYPE*)(char_t*, size_t*, const get_hostfxr_parameters*);
 
-    // The managed entry point is [UnmanagedCallersOnly] with a zero-argument,
-    // int-returning signature. x64 Windows has a single calling convention.
+    // These static [UnmanagedCallersOnly] methods have no GC-managed parameters.
+    // Windows x64 uses one calling convention, and the unmanaged signature is
+    // int(void) for startup and void(void) for shutdown.
     using managed_entry_fn = int32_t(*)();
 
     using managed_shutdown_fn = void(*)();
@@ -151,6 +152,8 @@ namespace
  * @brief Resolves the bundled hosting components and starts managed client code.
  * @note The hostfxr handle is intentionally retained after CoreCLR starts;
  *       unloading the runtime or closing its context is not supported safely.
+ *       Managed initialization is called synchronously and may register native
+ *       callbacks that retain the already-loaded CLR for the process lifetime.
  */
 bool TryStartManagedRuntime(const RexFabricApi* api, RexFabricMod* mod, bool requiresPolicy)
 {
@@ -386,7 +389,8 @@ bool TryStartManagedRuntime(const RexFabricApi* api, RexFabricMod* mod, bool req
             return false;
         }
 
-        // Resolve shutdown before invoking the managed entry point.
+        // Resolve shutdown before invoking startup so no successful startup can
+        // lack a known process-shutdown callback.
         void* shutdownPointer = nullptr;
         hr = loadAssemblyAndGetFunctionPointer(
             assemblyPath.c_str(), kManagedTypeName, L"VivaApManagedShutdown",
@@ -425,7 +429,8 @@ bool TryStartManagedRuntime(const RexFabricApi* api, RexFabricMod* mod, bool req
 
 void StopManagedRuntime()
 {
-    if (g_shutdown) {
+    if (g_shutdown)
+    {
         g_shutdown();
         g_shutdown = nullptr;
     }

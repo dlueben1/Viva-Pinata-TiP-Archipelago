@@ -42,7 +42,17 @@ enum PatchOperation : uint32_t {
     CheckWritableGuestRange = 11,
 };
 
+enum PatchAccessResult : int {
+    PatchAccessSucceeded = 0,
+    PatchAccessInvalidInvocation = 1,
+    PatchAccessDuplicateOutcome = 2,
+    PatchAccessInvalidOperationOrPayload = 3,
+    PatchAccessInaccessibleGuestRange = 4,
+};
+
+/** @brief C calling-convention callback implemented by managed [UnmanagedCallersOnly] code. */
 using Dispatcher = void(__cdecl*)(uint32_t, uint64_t);
+
 /** @brief One hook identifier and its retail guest address, supplied by managed code. */
 struct Specification {
     uint32_t id;
@@ -59,6 +69,15 @@ struct GuestCall {
     uint64_t args[kMaximumGuestCallArguments];
     uint64_t result;
 };
+
+static_assert(sizeof(Specification) == 8);
+static_assert(offsetof(Specification, id) == 0);
+static_assert(offsetof(Specification, address) == 4);
+static_assert(sizeof(GuestCall) == 80);
+static_assert(offsetof(GuestCall, address) == 0);
+static_assert(offsetof(GuestCall, count) == 4);
+static_assert(offsetof(GuestCall, args) == 8);
+static_assert(offsetof(GuestCall, result) == 72);
 
 /** @brief Couples a hook specification to the RexFabric callback handle. */
 struct Slot {
@@ -326,12 +345,23 @@ extern "C" REXFABRIC_MOD_EXPORT int VivaApPatchIsHookable(uint32_t address) {
         api->is_hookable && api->is_hookable(address);
 }
 
-// The handle is a monotonically unique token, never a host pointer. Only the innermost invocation
-// on THIS native thread can use it; stale, outer-during-nesting, and foreign-thread calls fail.
 /**
  * @brief Performs one operation against the current native invocation.
  * @note Only the innermost invocation on the calling thread may use its token.
- *       Operation values and payload layouts are a C ABI contract with managed code.
+ *       The token is monotonic process-local state, never a host pointer.
+ *       Operation 1/2 reads/writes GPR 0..31 using an 8-byte u64 payload;
+ *       operation 3/4 does the same for FPR 0..31 using an 8-byte double.
+ *       Operation 5/6 uses a guest address in argument and a raw byte buffer;
+ *       operation 9 uses the 80-byte GuestCall payload; operation 10 writes a
+ *       4-byte InvocationState bitmask. Operations 7 and 8 select one outcome.
+ *       Operation 11 validates a writable guest range without modifying it.
+ * @return 0 on success; 1 for a missing/stale/foreign/nesting token, 2 for a
+ *         repeated original/replacement outcome, 3 for invalid operation data,
+ *         or 4 when a requested guest range cannot be mapped with required
+ *         permissions.
+ * @warning Operations 2, 4, 6, 7, and 9 can produce or begin guest-side
+ *          effects. Managed recovery must never repeat an operation after an
+ *          uncertain result.
  */
 extern "C" REXFABRIC_MOD_EXPORT int VivaApPatchAccess(
     uint64_t token,
@@ -341,43 +371,45 @@ extern "C" REXFABRIC_MOD_EXPORT int VivaApPatchAccess(
     uint32_t size) {
     auto* p = current;
     if (!p || p->token != token) {
-        return 1;
+        return PatchAccessInvalidInvocation;
     }
 
     if (operation == RunOriginalFunction) {
         if (p->state & (OriginalStarted | ReplacementSelected)) {
-            return 2;
+            return PatchAccessDuplicateOutcome;
         }
 
         Original(*p);
-        return 0;
+        return PatchAccessSucceeded;
     }
 
     if (operation == SelectReplacement) {
         if (p->state & (OriginalStarted | ReplacementSelected)) {
-            return 2;
+            return PatchAccessDuplicateOutcome;
         }
 
         p->state |= ReplacementSelected;
-        return 0;
+        return PatchAccessSucceeded;
     }
 
     if (operation == CheckWritableGuestRange) {
-        return Map(argument, size, true) ? 0 : 4;
+        return Map(argument, size, true)
+            ? PatchAccessSucceeded
+            : PatchAccessInaccessibleGuestRange;
     }
 
     if (!data) {
-        return 3;
+        return PatchAccessInvalidOperationOrPayload;
     }
 
     if (operation == ReadInvocationState && size == sizeof(uint32_t)) {
         *static_cast<uint32_t*>(data) = p->state;
-        return 0;
+        return PatchAccessSucceeded;
     }
 
     if (operation >= ReadGeneralPurposeRegister && operation <= WriteFloatingPointRegister) {
         if (argument > 31 || size != sizeof(uint64_t)) {
-            return 3;
+            return PatchAccessInvalidOperationOrPayload;
         }
 
         auto& bits = *static_cast<uint64_t*>(data);
@@ -401,13 +433,13 @@ extern "C" REXFABRIC_MOD_EXPORT int VivaApPatchAccess(
             api->set_fpr(p->call, argument, real);
         }
 
-        return 0;
+        return PatchAccessSucceeded;
     }
 
     if (operation == ReadGuestMemory || operation == WriteGuestMemory) {
         const auto* memory = Map(argument, size, operation == WriteGuestMemory);
         if (!memory) {
-            return 4;
+            return PatchAccessInaccessibleGuestRange;
         }
 
         if (operation == ReadGuestMemory) {
@@ -417,7 +449,7 @@ extern "C" REXFABRIC_MOD_EXPORT int VivaApPatchAccess(
             std::memcpy(const_cast<uint8_t*>(memory), data, size);
         }
 
-        return 0;
+        return PatchAccessSucceeded;
     }
 
     if (operation == CallGuestFunction && size == sizeof(GuestCall)) {
@@ -425,15 +457,15 @@ extern "C" REXFABRIC_MOD_EXPORT int VivaApPatchAccess(
 
         if (request.count > kMaximumGuestCallArguments ||
             !api->is_hookable(request.address)) {
-            return 3;
+            return PatchAccessInvalidOperationOrPayload;
         }
 
         // A guest call may have changed state even when it never returns.
         p->state |= GuestSideEffectsStarted;
         request.result = api->call_guest(p->call, request.address, request.args, request.count);
-        return 0;
+        return PatchAccessSucceeded;
     }
 
-    return 3;
+    return PatchAccessInvalidOperationOrPayload;
 }
 #pragma endregion

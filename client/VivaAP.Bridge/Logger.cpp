@@ -51,12 +51,14 @@ void Log(RexFabricLogLevel level, const std::string& message) {
 
 extern "C" REXFABRIC_MOD_EXPORT void VivaApLog(int severity, const char* message) {
     try {
+        // Keep all unrecognized managed values visible as failures.
         if (severity < REXFABRIC_LOG_DEBUG || severity > REXFABRIC_LOG_ERROR) {
             severity = REXFABRIC_LOG_ERROR;
         }
 
         Write(static_cast<RexFabricLogLevel>(severity), "[Client] ", message);
     } catch (...) {
+        // Logging is a diagnostic boundary; it must not throw into managed code.
         OutputDebugStringA("[Bridge] Managed log failed\n");
     }
 }

@@ -103,7 +103,10 @@ namespace
  * @param api Borrowed host API table for the module lifetime.
  * @param mod Host-owned module handle used by registered callbacks.
  * @return 1 when initialized; 0 when startup is declined or cannot complete.
- * @note C ABI export. V3 policy sessions display a blocking startup error on failure.
+ * @note C ABI export. Host table and module pointers are borrowed for the module
+ *       lifetime. Logger, observational hooks, item-state filters, and patch
+ *       dispatch retain those pointers. V3 policy sessions display a blocking
+ *       startup error rather than silently continuing after managed startup failure.
  */
 extern "C" REXFABRIC_MOD_EXPORT int RexFabricModInit(
     const RexFabricApi* api,
@@ -148,7 +151,8 @@ extern "C" REXFABRIC_MOD_EXPORT int RexFabricModInit(
         return 0;
     }
 
-    // Pin the bridge before registering callbacks that retain code pointers.
+    // Pin the bridge before registering callbacks that retain native or managed
+    // code pointers.
     HMODULE pinned = nullptr;
 
     if (!GetModuleHandleExW(
@@ -171,7 +175,8 @@ extern "C" REXFABRIC_MOD_EXPORT int RexFabricModInit(
     );
 
     if (!vivaap::TryStartManagedRuntime(api, mod, requiresPolicy) && requiresPolicy) {
-        // An offline ownership failure must not leave partly registered shop filters.
+        // A mandatory policy failure must not leave partly registered callbacks
+        // available after the host is told to reject the module.
         vivaap::ShutdownPatchApplicator();
         vivaap::ShutdownHooks();
         vivaap::ShutdownItemStateHooks();
@@ -182,7 +187,9 @@ extern "C" REXFABRIC_MOD_EXPORT int RexFabricModInit(
 
 /**
  * @brief RexFabric shutdown export that stops callbacks before managed services.
- * @note C ABI export. The managed dispatcher remains available until native
+ * @note C ABI export. Patch admission is closed and drained first, then managed
+ *       transport/policy state is stopped, followed by observational and native
+ *       shop hook shutdown. The managed dispatcher remains available until native
  *       patch callbacks have drained.
  */
 extern "C" REXFABRIC_MOD_EXPORT void RexFabricModShutdown()

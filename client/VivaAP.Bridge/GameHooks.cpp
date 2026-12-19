@@ -17,7 +17,8 @@ constexpr size_t kMaxHooks = 32;
 constexpr size_t kQueueSize = 256;
 
 // A captured award identifier occupies 0x44 bytes before the following u64 key.
-// Keeping the scan at 0x44 bytes avoids reading the key or bytes beyond the field.
+// The 72-byte output buffer includes the terminator and stays smaller than a
+// field-wide read, so the capture cannot consume the adjacent key.
 constexpr size_t kTextCap = 0x44;
 
 /** @brief Stores one immutable hook configuration and its active native handle. */
@@ -63,6 +64,7 @@ bool FitsGuestRange(uint64_t base, uint32_t offset, uint32_t width) {
  * @brief Captures configured call data, runs the original function, and queues the event.
  * @note This callback runs on the guest calling thread. Guest reads and the original call
  *       keep their existing order so transient entry data is never reread after the call.
+ *       The queued event is an owned value copy; managed handlers execute later.
  */
 void Hook(RexFabricCall* call, void* user) {
     auto& slot = *static_cast<Slot*>(user);

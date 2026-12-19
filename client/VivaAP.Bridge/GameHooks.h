@@ -13,7 +13,9 @@
 /**
  * @brief Fixed-layout event copied from a registered native hook callback.
  * @note This structure is shared across the native/managed boundary. Keep its
- *       field order, sizes, and offsets synchronized with the managed mirror.
+ *       128-byte field order and offsets synchronized with the managed mirror.
+ *       All address fields are retail 32-bit guest addresses. Guest register
+ *       values are carried in host-order u64 values.
  */
 struct VivaApHookEvent {
     uint64_t hookId;       /**< Module-local identifier returned by registration. */
@@ -25,7 +27,7 @@ struct VivaApHookEvent {
     uint32_t before;       /**< Optional 32-bit entry snapshot. */
     uint32_t after;        /**< Optional post-call 32-bit snapshot. */
     uint32_t flags;        /**< Bitmask of the captured value groups. */
-    char text[72];         /**< Optional bounded, NUL-terminated entry text. */
+    char text[72];         /**< Entry byte string; source capture is capped at 68 bytes. */
 };
 
 /** @brief Event flag indicating the watched 32-bit value was sampled both before and after. */
@@ -81,9 +83,16 @@ extern "C" {
  * @param textBaseRegister GPR supplying the text base when enabled.
  * @param textOffset Byte offset of the string.
  * @param id Receives the module-local hook identifier on success.
- * @return 0 on success; nonzero values report invalid input, unavailable host
- *         capabilities, an unhookable address, capacity exhaustion, or hook failure.
- * @note C ABI export. Guest addresses and register numbers are 32-bit values.
+ * @return 0 on success; 1 for invalid input, 2 for unavailable host state or
+ *         capabilities, 3 for an unhookable address, 4 for capacity exhaustion,
+ *         or 5 when host hook creation fails.
+ * @note C ABI export. Register indices are 0..31, guest addresses are 32-bit
+ *       values, and enabled fields must be 0 or 1. A successful registration is
+ *       process-lifetime; an unhooked slot is never reused because a copied native
+ *       callback may still be in flight.
+ * @warning The guest text encoding is not established by this interface. The
+ *          bridge only guarantees bounded, NUL-terminated byte capture; the
+ *          managed ANSI by-value marshaller performs the subsequent conversion.
  */
 REXFABRIC_MOD_EXPORT int VivaApHookRegister(
     uint32_t address,
@@ -101,20 +110,26 @@ REXFABRIC_MOD_EXPORT int VivaApHookRegister(
 /**
  * @brief Unregisters a previously registered hook.
  * @param id Module-local hook identifier.
- * @return Host unhook result, or zero when the identifier is absent/inactive.
+ * @return Nonzero on host unhook success, or zero when absent/inactive or rejected.
+ * @note The native slot is marked inactive before host unhook, so a callback that
+ *       is already in flight cannot publish a new event after this export.
  */
 REXFABRIC_MOD_EXPORT int VivaApHookUnregister(uint64_t id);
 
 /**
  * @brief Removes the oldest queued hook event.
- * @param event Destination for the event; must point to writable storage.
+ * @param event Borrowed writable destination for one complete 128-byte event.
  * @return 1 when an event was copied; otherwise 0.
+ * @note Polling may run on a managed background thread. Event ownership transfers
+ *       by value; no guest pointer survives the callback.
  */
 REXFABRIC_MOD_EXPORT int VivaApHookPoll(VivaApHookEvent* event);
 
 /**
  * @brief Returns and clears the count of events dropped from the bounded queue.
  * @return Number of events dropped since the preceding call.
+ * @note Guest hooks use a try-lock and increment this counter instead of waiting
+ *       for the queue consumer.
  */
 REXFABRIC_MOD_EXPORT uint64_t VivaApHookTakeDropped();
 

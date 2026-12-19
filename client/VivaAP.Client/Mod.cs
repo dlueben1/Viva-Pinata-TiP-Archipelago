@@ -14,9 +14,18 @@ using VivaAP.Client.Patches.Tutorial;
 
 namespace VivaAP.Client;
 
+/// <summary>Managed runtime entry, service coordination, and shutdown contract.</summary>
+/// <remarks>
+/// The native bridge resolves the three <see cref="UnmanagedCallersOnlyAttribute"/>
+/// entry points by name and expects them to remain process-lifetime static. Managed
+/// initialization owns patch registration, observers, and transport services; the
+/// native bridge owns RexFabric API lifetime and closes native callback admission.
+/// </remarks>
 public static class Mod
 {
+    /// <summary>32-bit success token expected by the native host loader.</summary>
     public const int SuccessToken = 0x56495631;
+
     private static readonly object _lock = new();
     private static GameHooks? hooks;
     private static MemoryObserver[] observers = [];
@@ -35,9 +44,17 @@ public static class Mod
 
     #region Managed Entry/Exit Points
 
+    /// <summary>Native-host entry point for the legacy-compatible managed session.</summary>
+    /// <returns><see cref="SuccessToken"/> on success; otherwise zero.</returns>
+    /// <remarks>
+    /// The method is zero-argument, C ABI callable, and invoked synchronously by the
+    /// native bridge after CoreCLR and the RexFabric integration objects are ready.
+    /// </remarks>
     [UnmanagedCallersOnly]
     public static int VivaApManagedEntry() => Initialize(false);
 
+    /// <summary>Native-host entry point for a launcher session requiring tutorial policy V3.</summary>
+    /// <returns><see cref="SuccessToken"/> on success; otherwise zero.</returns>
     [UnmanagedCallersOnly]
     public static int VivaApTutorialV3() => Initialize(true);
 
@@ -46,7 +63,9 @@ public static class Mod
         lock (_lock)
         {
             if (initialized)
+            {
                 return SuccessToken;
+            }
 
             // Initialize Observers
             gardenerLevels = new GardenerLevelObserver();
@@ -101,6 +120,8 @@ public static class Mod
                 if (managed != null)
                 {
                     LogUtility.Info("[Tutorial] Garden entry preflight passed. Preparing offline shop ownership.");
+
+                    // Native item filters must be complete before shop callbacks can observe ownership.
                     NativeStateSynchronizer.Start();
                 }
 
@@ -121,8 +142,9 @@ public static class Mod
                     $"registered=[{string.Join(", ", starterPatches.Select(p => p.Address.ToString("X8")))}].");
                 NativeNotifications.Start();
 
-                // Register the hooks from each feature's observer
+                // Queue-based observers are registered only after managed gameplay patches.
                 hooks = new GameHooks();
+
                 try
                 {
                     foreach (var observer in observers)
@@ -153,7 +175,7 @@ public static class Mod
                 ArchipelagoClient.LoggedIn += gardenerLevels.OnConnected;
                 apConnectTask = Task.Run(async () =>
                 {
-                    var result = await ArchipelagoClient.ConnectAsync(
+                    await ArchipelagoClient.ConnectAsync(
                         ArchipelagoClient.Host,
                         ArchipelagoClient.Port.Value,
                         ArchipelagoClient.Slot,
@@ -183,6 +205,15 @@ public static class Mod
         }
     }
 
+    /// <summary>
+    /// Native-host shutdown entry point that releases managed services and callbacks.
+    /// </summary>
+    /// <remarks>
+    /// The native bridge closes managed patch admission before calling this method.
+    /// This method then disconnects transport services, disposes local policy state,
+    /// stops patch dispatch, and unregisters queue-based observers. CoreCLR itself
+    /// remains loaded for the process lifetime.
+    /// </remarks>
     [UnmanagedCallersOnly]
     public static void VivaApManagedShutdown()
     {

@@ -29,7 +29,11 @@ void ShutdownItemStateHooks();
 /**
  * @brief Native exports consumed by the managed client.
  * @note C# imports these functions using the C calling convention. Registration
- *       metadata must describe the existing retail source rows and conditions.
+ *       metadata must describe existing retail source rows and conditions.
+ *       Registration and preparation are startup operations; ownership and
+ *       diagnostic exports are thread-safe atomic handoffs. Guest callbacks run
+ *       synchronously on their guest thread and never call managed code directly.
+ *       At most 629 distinct guest tags can be registered before preparation.
  */
 extern "C" {
 
@@ -39,6 +43,8 @@ extern "C" {
  * @param sourceOrdinal Ordinal of the source row supplied by the managed client.
  * @param residentSpeciesTag Existing species condition for the house row.
  * @return 1 when registered; otherwise 0.
+ * @warning Registration must complete before VivaApHousePrepare. The row is not
+ *          guest-validated until a qualifying hook observes it.
  */
 REXFABRIC_MOD_EXPORT int32_t VivaApHouseRegister(
     uint32_t houseBlockTag,
@@ -53,7 +59,8 @@ REXFABRIC_MOD_EXPORT int32_t VivaApHouseRegister(
  * @param levelThreshold Existing level threshold.
  * @return 1 when registered; otherwise 0.
  * @warning Metadata is accepted only for an ordinary General Store row with
- *          the existing single queue 1 level condition (mask 0x2).
+ *          the existing single queue 1 level condition (mask 0x2). No guest
+ *          state is changed by registration.
  */
 REXFABRIC_MOD_EXPORT int32_t VivaApLottieRegister(
     uint32_t tag,
@@ -69,6 +76,8 @@ REXFABRIC_MOD_EXPORT int32_t VivaApLottieRegister(
  * @param levelThreshold Existing level threshold.
  * @param expectedPendingMask Existing pending queue mask supplied by the caller.
  * @return 1 when registered; otherwise 0.
+ * @note This accepts mask 0x2 and validates class 4; it does not reinterpret the
+ *       mask into another queue. Exact retail row identity is checked at use.
  */
 REXFABRIC_MOD_EXPORT int32_t VivaApAccessoryRegister(
     uint32_t tag,
@@ -87,7 +96,8 @@ REXFABRIC_MOD_EXPORT int32_t VivaApAccessoryRegister(
  * @param expectedPendingMask Existing pending queue mask; default seeds use zero.
  * @return 1 when registered; otherwise 0.
  * @note The accepted shared seed row uses queues 2 and 3 (mask 0x6); the two
- *       built-in seed registrations use mask 0. No native condition is changed.
+ *       built-in seed registrations use mask 0. No native condition or guest
+ *       row is changed during registration.
  */
 REXFABRIC_MOD_EXPORT int32_t VivaApSeedRegister(
     uint32_t tag,
@@ -100,6 +110,9 @@ REXFABRIC_MOD_EXPORT int32_t VivaApSeedRegister(
 /**
  * @brief Installs the validated native hooks after all entries are registered.
  * @return 1 when prepared or already active; otherwise 0.
+ * @warning A failed preparation can leave immutable registrations in process
+ *          memory; callers must treat it as terminal rather than replaying
+ *          registration. Hook installation itself is rolled back.
  */
 REXFABRIC_MOD_EXPORT int32_t VivaApHousePrepare();
 
@@ -107,6 +120,8 @@ REXFABRIC_MOD_EXPORT int32_t VivaApHousePrepare();
  * @brief Enables or disables publication during a matching shop refresh.
  * @param enabled Must be 0 or 1.
  * @return 1 when the value was accepted; otherwise 0.
+ * @note This export changes only an atomic host policy flag. Changing it to 0
+ *       does not undo any guest publication that already occurred.
  */
 REXFABRIC_MOD_EXPORT int32_t VivaApHouseEnableEarlyGrants(int32_t enabled);
 
@@ -115,6 +130,8 @@ REXFABRIC_MOD_EXPORT int32_t VivaApHouseEnableEarlyGrants(int32_t enabled);
  * @param tag Guest item tag.
  * @param owned Must be 0 or 1.
  * @return 1 when the entry was found and updated; otherwise 0.
+ * @note The ownership write is host-atomic and side-effect-free to guest memory.
+ *       Native callbacks may later consume the value to alter guest shop state.
  */
 REXFABRIC_MOD_EXPORT int32_t VivaApItemSetOwned(uint32_t tag, int32_t owned);
 
@@ -129,6 +146,8 @@ REXFABRIC_MOD_EXPORT int32_t VivaApHouseSetOwned(uint32_t houseBlockTag, int32_t
 /**
  * @brief Returns and clears accumulated item-state diagnostic flags.
  * @return Diagnostic bitmask accumulated since the preceding call.
+ * @note The operation is atomic; the bit meanings are defined by the local
+ *       Diagnostic enum in the implementation.
  */
 REXFABRIC_MOD_EXPORT uint32_t VivaApHouseTakeDiagnostics();
 
