@@ -11,6 +11,7 @@ using VivaAP.Client.Patches.Trapping;
 using VivaAP.Client.Patches.Pester;
 using VivaAP.Client.Patches.StartingPinata;
 using VivaAP.Client.Patches.Tutorial;
+using VivaAP.Client.Patches.HardSoil;
 
 namespace VivaAP.Client;
 
@@ -125,15 +126,27 @@ public static class Mod
                     NativeStateSynchronizer.Start();
                 }
 
+                // Experimental only: in Debug builds, new gardens convert
+                // starting grass to hard soil at native initialization.
+                // Never part of production AP behaviour and absent from
+                // Release builds.
                 PatchManager.Start(
                     [.. PatchesSeedos.Create(), new PatchSeedBagAdmission(), new PatchSeedBagMembership(),
                         new PatchSeedBagEligibility(),
                         new PatchMainMenuSetup(), new PatchMainMenuSelection(), new PatchMainMenuPresentation(),
                         new PatchCoinRewards(), .. NotificationNative.Create(), .. UniversalBait.Create(),
-                        .. PesterNative.Create(), .. starterPatches, .. tutorialPatches],
+                        .. PesterNative.Create(), .. starterPatches, .. tutorialPatches,
+#if DEBUG
+                        new PatchHardSoilConstructionScope(), new PatchHardSoilNewGarden(),
+#endif
+                    ],
                     [.. PatchesSeedos.Dependencies, .. PatchSeedBagEligibility.Dependencies,
                         .. MainMenuAvailability.Dependencies, PatchCoinRewards.Credit, .. UniversalBait.Dependencies,
-                        .. PesterNative.Dependencies, .. PatchTutorial.Dependencies(managed)]
+                        .. PesterNative.Dependencies, .. PatchTutorial.Dependencies(managed),
+#if DEBUG
+                        .. PatchHardSoilNewGarden.Dependencies,
+#endif
+                    ]
                 );
                 // Emitted only after the native API successfully registers the complete patch set.
                 LogUtility.Info($"[Tutorial] Registered [{string.Join(", ", tutorialPatches.Select(p => p.Address.ToString("X8")))}].");
