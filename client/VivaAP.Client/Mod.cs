@@ -137,7 +137,7 @@ public static class Mod
                         new PatchCoinRewards(), .. NotificationNative.Create(), .. UniversalBait.Create(),
                         .. PesterNative.Create(), .. starterPatches, .. tutorialPatches,
 #if DEBUG
-                        new PatchHardSoilConstructionScope(), new PatchHardSoilNewGarden(),
+                        new PatchHardSoilConstructionScope(), new PatchHardSoilNewGarden(), new PatchHardSoilC245Tint(),
 #endif
                     ],
                     [.. PatchesSeedos.Dependencies, .. PatchSeedBagEligibility.Dependencies,
