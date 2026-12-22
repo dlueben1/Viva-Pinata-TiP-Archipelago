@@ -21,7 +21,8 @@ namespace VivaAP.Client.Patches.HardSoil;
 /// and, only when the bound shader is the main terrain vertex shader,
 /// rewrites c245 to a conspicuous magenta <c>(1, 0, 1, 1)</c> and
 /// re-marks the constant dirty exactly as the game does
-/// (<c>device + 8 |= 4</c>), then runs the original. Every other vertex
+/// (<c>device + 8 |= 4</c> and <c>device + 0x18 |= (1 &lt;&lt; 48) | (1 &lt;&lt; 49)</c>),
+/// then runs the original. Every other vertex
 /// shader bind — water, grass, perimeter, UI — runs untouched, and the
 /// shader itself is not modified.
 /// </remarks>
@@ -38,11 +39,17 @@ internal sealed class PatchHardSoilC245Tint : Patch
     /// <summary>Byte offset of c245 in the device object's cached constant array: (245 + 0x178) * 16.</summary>
     private const uint C245Offset = 0x26D0;
 
-    /// <summary>Byte offset of the device constant dirty word, marked with 4 by the game after writing c245.</summary>
+    /// <summary>First device constant dirty word, marked with 4 by the game after writing c245.</summary>
     private const uint ConstantDirtyOffset = 8;
 
-    /// <summary>Dirty-word mask the game sets for c245.</summary>
+    /// <summary>Dirty mask the game sets in the first dirty word for c245.</summary>
     private const ulong C245DirtyMask = 4UL;
+
+    /// <summary>Second device constant dirty word, marked by the game after writing c245.</summary>
+    private const uint ConstantDirtyBankOffset = 0x18;
+
+    /// <summary>Dirty masks the game sets in the second dirty word for c245 (bits 48 and 49).</summary>
+    private const ulong C245DirtyBankMask = (1UL << 48) | (1UL << 49);
 
     /// <summary>Unmistakable experiment color: bright magenta with full blend weight.</summary>
     private static readonly float[] Tint = [1.0f, 0.0f, 1.0f, 1.0f];
@@ -61,6 +68,9 @@ internal sealed class PatchHardSoilC245Tint : Patch
     /// <summary>Number of overrides applied; used only to throttle diagnostics.</summary>
     private long applied;
 
+    /// <summary>Number of SetVertexShader calls observed; used only to throttle diagnostics.</summary>
+    private long observed;
+
     /// <summary>
     /// Rewrites c245 to magenta when the main terrain vertex shader is
     /// bound, then runs the original SetVertexShader exactly once.
@@ -70,19 +80,31 @@ internal sealed class PatchHardSoilC245Tint : Patch
     {
         uint device = context.GetGuestAddress(3);
         uint shader = context.GetGuestAddress(4);
+        uint expected = context.ReadUInt32(MainTerrainVertexShaderSlot);
 
-        if (shader != context.ReadUInt32(MainTerrainVertexShaderSlot))
+        if (Interlocked.Increment(ref observed) <= 8)
+        {
+            LogUtility.Info(
+                $"[HardSoilC245] SetVertexShader device=0x{device:X8} shader=0x{shader:X8} mainTerrainSlot=0x{expected:X8} match={shader == expected}."
+            );
+        }
+
+        if (shader != expected)
         {
             context.CallOriginal();
             return;
         }
 
-        // Read the dirty word first so a failed read leaves nothing written.
+        // Read both dirty words first so a failed read leaves nothing written.
         Span<byte> dirtyBytes = stackalloc byte[sizeof(ulong)];
+        Span<byte> dirtyBankBytes = stackalloc byte[sizeof(ulong)];
         context.ReadBytes(device + ConstantDirtyOffset, dirtyBytes);
+        context.ReadBytes(device + ConstantDirtyBankOffset, dirtyBankBytes);
         ulong dirtyWord = BinaryPrimitives.ReadUInt64BigEndian(dirtyBytes);
+        ulong dirtyBankWord = BinaryPrimitives.ReadUInt64BigEndian(dirtyBankBytes);
 
-        // Rewrite c245, then mark it dirty exactly as the game does.
+        // Rewrite c245, then mark it dirty exactly as the game does: both
+        // the +8 word (bit 2) and the +0x18 bank word (bits 48 and 49).
         Span<byte> tintBytes = stackalloc byte[sizeof(float) * 4];
         for (int i = 0; i < Tint.Length; ++i)
         {
@@ -92,6 +114,8 @@ internal sealed class PatchHardSoilC245Tint : Patch
         context.WriteBytes(device + C245Offset, tintBytes);
         BinaryPrimitives.WriteUInt64BigEndian(dirtyBytes, dirtyWord | C245DirtyMask);
         context.WriteBytes(device + ConstantDirtyOffset, dirtyBytes);
+        BinaryPrimitives.WriteUInt64BigEndian(dirtyBankBytes, dirtyBankWord | C245DirtyBankMask);
+        context.WriteBytes(device + ConstantDirtyBankOffset, dirtyBankBytes);
 
         if (Interlocked.Increment(ref applied) <= 3)
         {
