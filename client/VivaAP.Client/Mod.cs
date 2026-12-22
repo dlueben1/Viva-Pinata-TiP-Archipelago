@@ -137,7 +137,7 @@ public static class Mod
                         new PatchCoinRewards(), .. NotificationNative.Create(), .. UniversalBait.Create(),
                         .. PesterNative.Create(), .. starterPatches, .. tutorialPatches,
 #if DEBUG
-                        new PatchHardSoilConstructionScope(), new PatchHardSoilNewGarden(), new PatchHardSoilC245Tint(),
+                        new PatchHardSoilConstructionScope(), new PatchHardSoilNewGarden(), .. PatchHardSoilC245Tint.Create(),
 #endif
                     ],
                     [.. PatchesSeedos.Dependencies, .. PatchSeedBagEligibility.Dependencies,
@@ -148,6 +148,9 @@ public static class Mod
 #endif
                     ]
                 );
+#if DEBUG
+                PatchHardSoilC245Tint.LogRegistration();
+#endif
                 // Emitted only after the native API successfully registers the complete patch set.
                 LogUtility.Info($"[Tutorial] Registered [{string.Join(", ", tutorialPatches.Select(p => p.Address.ToString("X8")))}].");
                 LogUtility.Info("[Pester] Registered admission and native cleanup patches with local offline policy.");
